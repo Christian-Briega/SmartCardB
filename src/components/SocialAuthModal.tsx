@@ -39,17 +39,11 @@ export const SocialAuthModal: React.FC = () => {
 
   useEffect(() => {
     if (socialAuthModal) {
-      setName(user.name || '');
-      if (socialAuthModal.provider === 'google' && user.googleAccount) {
-        setEmail(user.googleAccount);
-      } else if (socialAuthModal.provider === 'apple' && user.appleAccount) {
-        setEmail(user.appleAccount);
-      } else {
-        setEmail(user.email || '');
-      }
+      setName('');
+      setEmail('');
       setTermsAccepted(socialAuthModal.mode !== 'register');
     }
-  }, [socialAuthModal, user]);
+  }, [socialAuthModal]);
 
   if (!socialAuthModal) return null;
 
