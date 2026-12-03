@@ -60,7 +60,7 @@ const SCREEN_TITLES: Record<string, string> = {
   passSelection: 'Selecione seu Passe de Transporte',
   familyPlan: 'Plano Família Integrado',
   balanceLoan: 'Empréstimo Emergencial de Saldo',
-  creditReserve: 'Reserva Programada de Crédito',
+  creditReserve: 'Reserva de Crédito',
   settings: 'Configurações',
 };
 

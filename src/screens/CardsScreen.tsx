@@ -14,7 +14,7 @@ import { BlurView } from 'expo-blur';
 import { Colors, DarkColors, Spacing } from '../theme/colors';
 import { useApp } from '../context/AppContext';
 import { CardType, PassCard } from '../types';
-import { isStudentPass, PASS_TYPE_OPTIONS, PASS_TYPES } from '../utils/passTypes';
+import { isFreePass, isStudentPass, PASS_TYPE_OPTIONS, PASS_TYPES } from '../utils/passTypes';
 import { InteractiveButton } from '../components/InteractiveButton';
 
 interface PassCardItemProps {
@@ -55,7 +55,6 @@ const PassCardItem = memo<PassCardItemProps>(
           styles.cardWrapper,
           isSelected && styles.cardWrapperSelected,
           card.isBlocked && styles.cardWrapperBlocked,
-          { backgroundColor: cardColors[0] },
         ]}
       >
         <TouchableOpacity activeOpacity={0.9} onPress={() => onCardPress(card)}>
@@ -87,7 +86,7 @@ const PassCardItem = memo<PassCardItemProps>(
 
                 {card.isBlocked ? (
                   <View style={styles.blockedBadge}>
-                    <MaterialIcons name="lock" size={12} color="#ffffff" />
+                    <MaterialIcons name="lock" size={12} color={themeColors.onError} />
                     <Text style={styles.blockedBadgeText}>Bloqueado</Text>
                   </View>
                 ) : (
@@ -123,7 +122,9 @@ const PassCardItem = memo<PassCardItemProps>(
                     <Text style={styles.balanceText}>
                       R$ {card.balance.toFixed(2).replace('.', ',')}
                     </Text>
-                    <Text style={styles.ridesSub}>~{card.ridesCount} viagens</Text>
+                    <Text style={styles.ridesSub}>
+                      {isFreePass(card.type) ? 'Tarifa Isenta' : `~${card.ridesCount} viagens`}
+                    </Text>
                   </View>
                 </View>
               )}
@@ -136,7 +137,7 @@ const PassCardItem = memo<PassCardItemProps>(
                 <View style={{ alignItems: 'flex-end' }}>
                   <Text style={styles.cardDetailLabel}>NÚMERO</Text>
                   <Text style={styles.cardNumberVal}>
-                    •••• {card.number || '8839'}
+                    {card.number ? `•••• ${card.number}` : 'Digital'}
                   </Text>
                 </View>
               </View>
@@ -193,19 +194,7 @@ const PassCardItem = memo<PassCardItemProps>(
               <InteractiveButton style={styles.extraBtnWrapper} onPress={onProofPress}>
                 <View style={styles.extraBtn}>
                   <MaterialIcons name="cloud-upload" size={16} color={themeColors.primary} />
-                  <Text style={styles.extraBtnText}>Renovar Comprovante</Text>
-                </View>
-              </InteractiveButton>
-
-              <InteractiveButton
-                style={styles.extraBtnWrapper}
-                onPress={() => onRechargePress(card.id)}
-              >
-                <View style={[styles.extraBtn, { backgroundColor: themeColors.primaryContainer }]}>
-                  <MaterialIcons name="add-shopping-cart" size={16} color="#ffffff" />
-                  <Text style={[styles.extraBtnText, { color: '#ffffff' }]}>
-                    Recarregar Cota
-                  </Text>
+                  <Text style={styles.extraBtnText}>Renovar Comprovante Estudantil</Text>
                 </View>
               </InteractiveButton>
             </View>
@@ -235,9 +224,15 @@ const PassCardItem = memo<PassCardItemProps>(
           )}
 
           <View style={styles.perforatedRow}>
-            <MaterialIcons name="contactless" size={14} color={themeColors.outline} />
+            <MaterialIcons
+              name={card.isBlocked ? 'lock' : 'qr-code-2'}
+              size={14}
+              color={card.isBlocked ? themeColors.error : themeColors.outline}
+            />
             <Text style={styles.perforatedText}>
-              Aproxime no leitor NFC ou apresente o QR da catraca
+              {card.isBlocked
+                ? 'Passe bloqueado — desbloqueie para liberar o embarque na catraca'
+                : 'Apresente o QR Code dinâmico na catraca para validar sua passagem'}
             </Text>
           </View>
         </View>
@@ -279,7 +274,7 @@ export const CardsScreen: React.FC = () => {
       setSelectedCardId(card.id);
       showNotification(
         'Passe Selecionado',
-        `${card.title} (•••• ${card.number || '8839'}) agora está ativo como seu cartão principal.`,
+        `${card.title}${card.number ? ` (•••• ${card.number})` : ''} agora está ativo como seu cartão principal.`,
         'info'
       );
     },
@@ -351,13 +346,8 @@ export const CardsScreen: React.FC = () => {
   const handleSyncCorporate = useCallback(
     (cardId: string) => {
       syncCorporateBalance(cardId);
-      showNotification(
-        'Saldo Corporativo Sincronizado',
-        'Os créditos de benefício corporativo foram consultados e adicionados ao seu Vale-Transporte.',
-        'success'
-      );
     },
-    [syncCorporateBalance, showNotification]
+    [syncCorporateBalance]
   );
 
   const handleRechargePress = useCallback(
@@ -410,86 +400,37 @@ export const CardsScreen: React.FC = () => {
         </TouchableOpacity>
       </View>
 
-      {/* Seletor Rápido de Passes no Topo */}
-      {cards.length > 0 && (
+      {/* Navegação entre cartões quando houver mais de 1 */}
+      {cards.length > 1 && (
         <View style={styles.switcherSection}>
           <View style={styles.switcherHeaderRow}>
-            <Text style={styles.switcherLabel}>TROCAR CARTÃO EM USO</Text>
-            {cards.length > 1 && (
-              <View style={styles.arrowControlsRow}>
-                <TouchableOpacity
-                  style={styles.arrowBtn}
-                  onPress={handlePreviousCard}
-                  activeOpacity={0.75}
-                  accessibilityLabel="Passe anterior"
-                >
-                  <MaterialIcons name="chevron-left" size={20} color={themeColors.onSurface} />
-                  <Text style={styles.arrowBtnText}>Anterior</Text>
-                </TouchableOpacity>
+            <Text style={styles.switcherLabel}>PASSE EM DESTAQUE</Text>
+            <View style={styles.arrowControlsRow}>
+              <TouchableOpacity
+                style={styles.arrowBtn}
+                onPress={handlePreviousCard}
+                activeOpacity={0.75}
+                accessibilityLabel="Passe anterior"
+              >
+                <MaterialIcons name="chevron-left" size={20} color={themeColors.onSurface} />
+                <Text style={styles.arrowBtnText}>Anterior</Text>
+              </TouchableOpacity>
 
-                <Text style={styles.pageCounterText}>
-                  {activeIndex + 1} / {cards.length}
-                </Text>
+              <Text style={styles.pageCounterText}>
+                {activeIndex + 1} / {cards.length}
+              </Text>
 
-                <TouchableOpacity
-                  style={styles.arrowBtn}
-                  onPress={handleNextCard}
-                  activeOpacity={0.75}
-                  accessibilityLabel="Próximo passe"
-                >
-                  <Text style={styles.arrowBtnText}>Próximo</Text>
-                  <MaterialIcons name="chevron-right" size={20} color={themeColors.onSurface} />
-                </TouchableOpacity>
-              </View>
-            )}
+              <TouchableOpacity
+                style={styles.arrowBtn}
+                onPress={handleNextCard}
+                activeOpacity={0.75}
+                accessibilityLabel="Próximo passe"
+              >
+                <Text style={styles.arrowBtnText}>Próximo</Text>
+                <MaterialIcons name="chevron-right" size={20} color={themeColors.onSurface} />
+              </TouchableOpacity>
+            </View>
           </View>
-
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.pillsScrollContent}
-          >
-            {cards.map((card) => {
-              const isSelected = card.id === activeCard?.id;
-              const option = PASS_TYPE_OPTIONS[card.type];
-              return (
-                <TouchableOpacity
-                  key={card.id}
-                  style={[
-                    styles.cardSelectorPill,
-                    isSelected && {
-                      backgroundColor: option?.colors[0] || themeColors.primaryContainer,
-                      borderColor: option?.colors[0] || themeColors.primaryContainer,
-                    },
-                  ]}
-                  activeOpacity={0.8}
-                  onPress={() => setSelectedCardId(card.id)}
-                >
-                  <MaterialIcons
-                    name={option?.icon || 'directions-bus'}
-                    size={16}
-                    color={isSelected ? '#FFFFFF' : themeColors.primary}
-                  />
-                  <Text
-                    style={[
-                      styles.cardSelectorPillText,
-                      isSelected && { color: '#FFFFFF' },
-                    ]}
-                  >
-                    {card.title}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.cardSelectorPillBal,
-                      isSelected && { color: 'rgba(255,255,255,0.85)' },
-                    ]}
-                  >
-                    R$ {card.balance.toFixed(2).replace('.', ',')}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
         </View>
       )}
 
@@ -521,14 +462,14 @@ export const CardsScreen: React.FC = () => {
         )}
       </View>
 
-      {/* Lista Completa: Todos os Meus Cartões de Passe */}
-      {cards.length > 0 && (
+      {/* Lista de todos os cartões (exibida apenas quando há mais de 1 passe, evitando duplicação) */}
+      {cards.length > 1 && (
         <View style={styles.allCardsSection}>
           <View style={styles.sectionHeaderRow}>
             <View>
-              <Text style={styles.sectionTitle}>Todos os Meus Cartões ({cards.length})</Text>
+              <Text style={styles.sectionTitle}>Meus Passes ({cards.length})</Text>
               <Text style={styles.sectionSubtitle}>
-                Toque em qualquer cartão abaixo para torná-lo o passe principal do aplicativo
+                Toque em um passe para alternar o cartão principal em uso
               </Text>
             </View>
           </View>
@@ -571,11 +512,11 @@ export const CardsScreen: React.FC = () => {
                       )}
                     </View>
                     <Text style={styles.miniPassSub}>
-                      {card.tag} • Final •••• {card.number || '8839'}
+                      {card.tag} {card.number ? `• Final •••• ${card.number}` : ''}
                     </Text>
                     <Text style={styles.miniPassBalance}>
-                      Saldo: R$ {card.balance.toFixed(2).replace('.', ',')} (~{card.ridesCount}{' '}
-                      viagens)
+                      Saldo: R$ {card.balance.toFixed(2).replace('.', ',')}{' '}
+                      {isFreePass(card.type) ? '(Tarifa Isenta)' : `(~${card.ridesCount} viagens)`}
                     </Text>
                   </View>
 
@@ -606,79 +547,49 @@ export const CardsScreen: React.FC = () => {
         </View>
       )}
 
-      {/* Catálogo Completo de Modalidades para Trocar ou Adicionar */}
-      <View style={styles.catalogSection}>
-        <Text style={styles.sectionTitle}>Trocar ou Adicionar Modalidade de Passe</Text>
-        <Text style={styles.sectionSubtitle}>
-          Alterne entre seus passes ou adicione uma nova categoria à sua carteira com um clique
-        </Text>
+      {/* Catálogo apenas com modalidades ainda não adicionadas (evita duplicar passes já exibidos acima) */}
+      {PASS_TYPES.some((type) => !cards.some((c) => c.type === type)) && (
+        <View style={styles.catalogSection}>
+          <Text style={styles.sectionTitle}>Adicionar Outra Modalidade de Passe</Text>
+          <Text style={styles.sectionSubtitle}>
+            Emita uma nova categoria de bilhete digital na sua carteira
+          </Text>
 
-        <View style={styles.catalogGrid}>
-          {PASS_TYPES.map((type) => {
-            const option = PASS_TYPE_OPTIONS[type];
-            const linkedCard = cards.find((c) => c.type === type);
-            const isCurrentActive = linkedCard && linkedCard.id === activeCard?.id;
-
-            return (
-              <TouchableOpacity
-                key={type}
-                style={[
-                  styles.catalogCard,
-                  isCurrentActive && styles.catalogCardActive,
-                ]}
-                activeOpacity={0.82}
-                onPress={() => handleSwitchOrCreateModality(type)}
-              >
-                <View style={styles.catalogTopRow}>
-                  <LinearGradient
-                    colors={option.colors}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={styles.catalogIconBadge}
-                  >
-                    <MaterialIcons name={option.icon} size={20} color="#FFFFFF" />
-                  </LinearGradient>
-
-                  <View
-                    style={[
-                      styles.catalogStatusPill,
-                      isCurrentActive
-                        ? styles.catalogStatusActive
-                        : linkedCard
-                        ? styles.catalogStatusLinked
-                        : styles.catalogStatusAdd,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.catalogStatusText,
-                        isCurrentActive && { color: '#FFFFFF' },
-                      ]}
+          <View style={styles.catalogGrid}>
+            {PASS_TYPES.filter((type) => !cards.some((c) => c.type === type)).map((type) => {
+              const option = PASS_TYPE_OPTIONS[type];
+              return (
+                <TouchableOpacity
+                  key={type}
+                  style={styles.catalogCard}
+                  activeOpacity={0.82}
+                  onPress={() => handleSwitchOrCreateModality(type)}
+                >
+                  <View style={styles.catalogTopRow}>
+                    <LinearGradient
+                      colors={option.colors}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={styles.catalogIconBadge}
                     >
-                      {isCurrentActive
-                        ? 'ATIVO AGORA'
-                        : linkedCard
-                        ? 'TROCAR PARA ESTE'
-                        : '+ ATIVAR PASSE'}
-                    </Text>
+                      <MaterialIcons name={option.icon} size={20} color="#FFFFFF" />
+                    </LinearGradient>
+
+                    <View style={[styles.catalogStatusPill, styles.catalogStatusAdd]}>
+                      <Text style={styles.catalogStatusText}>+ ADICIONAR</Text>
+                    </View>
                   </View>
-                </View>
 
-                <Text style={styles.catalogTitle}>{option.title}</Text>
-                <Text style={styles.catalogDesc} numberOfLines={2}>
-                  {option.description}
-                </Text>
-
-                {linkedCard && (
-                  <Text style={styles.catalogBalanceText}>
-                    Saldo atual: R$ {linkedCard.balance.toFixed(2).replace('.', ',')}
+                  <Text style={styles.catalogTitle}>{option.title}</Text>
+                  <Text style={styles.catalogDesc} numberOfLines={2}>
+                    {option.description}
                   </Text>
-                )}
-              </TouchableOpacity>
-            );
-          })}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
         </View>
-      </View>
+      )}
 
       <View style={{ height: 36 }} />
     </ScrollView>
@@ -902,12 +813,12 @@ const createStyles = (themeColors: typeof Colors, isDesktop: boolean) =>
       width: 5,
       height: 5,
       borderRadius: 3,
-      backgroundColor: themeColors.surfaceContainerLowest,
+      backgroundColor: themeColors.onSecondary,
     },
     activeBadgeText: {
       fontSize: 10,
-      fontWeight: '700',
-      color: '#ffffff',
+      fontWeight: '800',
+      color: themeColors.onSecondary,
     },
     blockedBadge: {
       flexDirection: 'row',
@@ -920,8 +831,8 @@ const createStyles = (themeColors: typeof Colors, isDesktop: boolean) =>
     },
     blockedBadgeText: {
       fontSize: 10,
-      fontWeight: '700',
-      color: '#ffffff',
+      fontWeight: '800',
+      color: themeColors.onError,
     },
     balanceBox: {
       marginBottom: 16,
@@ -1139,7 +1050,7 @@ const createStyles = (themeColors: typeof Colors, isDesktop: boolean) =>
     miniBlockedTagText: {
       fontSize: 9,
       fontWeight: '800',
-      color: '#FFFFFF',
+      color: themeColors.onError,
     },
     miniPassSub: {
       fontSize: 11,

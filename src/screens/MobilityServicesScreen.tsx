@@ -198,6 +198,11 @@ export const MobilityServicesScreen: React.FC = () => {
         description: `Quitação de Empréstimo de Saldo - R$ ${balanceLoanRequest.amount.toFixed(2).replace('.', ',')}`,
       });
       settleBalanceLoan('Cartão • Mercado Pago');
+      showNotification(
+        'Empréstimo Quitado',
+        `Pagamento de R$ ${balanceLoanRequest.amount.toFixed(2).replace('.', ',')} confirmado via Mercado Pago.`,
+        'success'
+      );
     } catch {
       showNotification('Erro no pagamento', 'Não foi possível quitar o empréstimo.', 'error');
     } finally {
@@ -207,8 +212,8 @@ export const MobilityServicesScreen: React.FC = () => {
 
   const submitCreditReserve = async () => {
     const amount = parseAmount(reserveAmount);
-    if (!Number.isFinite(amount) || amount <= 0 || amount > 50) {
-      showNotification('Valor inválido', 'Informe um valor acima de R$ 0,00 e até R$ 50,00.', 'error');
+    if (!Number.isFinite(amount) || amount < 10 || amount > 50) {
+      showNotification('Valor inválido', 'Informe um valor entre R$ 10,00 e R$ 50,00.', 'error');
       return;
     }
     if (!selectedCard) {
@@ -217,8 +222,8 @@ export const MobilityServicesScreen: React.FC = () => {
     }
     if (!acceptedTerms) {
       showNotification(
-        'Confirme o prazo',
-        'Leia e aceite o prazo de compensação de até 30 dias úteis para continuar.',
+        'Confirme os termos',
+        'Confirme os termos da reserva de crédito emergencial para continuar.',
         'error'
       );
       return;
@@ -293,6 +298,11 @@ export const MobilityServicesScreen: React.FC = () => {
     setActivePixOrder(null);
     if (pixOperationContext === 'loan_settle') {
       settleBalanceLoan('Pix • Mercado Pago');
+      showNotification(
+        'Empréstimo Quitado',
+        `Quitação de R$ ${paidAmount.toFixed(2).replace('.', ',')} confirmada via Pix Mercado Pago.`,
+        'success'
+      );
     } else {
       requestCreditReserve(paidAmount, 'Pix • Mercado Pago');
       showNotification(
@@ -305,13 +315,6 @@ export const MobilityServicesScreen: React.FC = () => {
 
   const renderHeader = (title: string, icon: keyof typeof MaterialIcons.glyphMap) => (
     <View style={styles.pageHeader}>
-      <TouchableOpacity
-        style={styles.headerIcon}
-        onPress={() => goBackScreen('home')}
-        accessibilityLabel="Voltar para a tela inicial"
-      >
-        <MaterialIcons name="arrow-back" size={22} color={themeColors.onSurface} />
-      </TouchableOpacity>
       <View style={styles.headerIcon}>
         <MaterialIcons name={icon} size={24} color={themeColors.primary} />
       </View>
@@ -447,8 +450,10 @@ export const MobilityServicesScreen: React.FC = () => {
                 onPress={handlePayLoanCard}
                 disabled={isProcessingMp}
               >
-                <MaterialIcons name="credit-card" size={18} color="#ffffff" />
-                <Text style={styles.primaryButtonText}>Quitar com Cartão • Mercado Pago</Text>
+                <MaterialIcons name="credit-card" size={18} color={themeColors.onSecondary} />
+                <Text style={[styles.primaryButtonText, { color: themeColors.onSecondary }]}>
+                  Quitar com Cartão • Mercado Pago
+                </Text>
               </TouchableOpacity>
             </View>
           ) : (
@@ -469,7 +474,7 @@ export const MobilityServicesScreen: React.FC = () => {
                   <TouchableOpacity
                     key={amount}
                     style={styles.presetButton}
-                    onPress={() => setLoanAmount(String(amount))}
+                    onPress={() => setLoanAmount(`${amount},00`)}
                   >
                     <Text style={styles.presetText}>R$ {amount},00</Text>
                   </TouchableOpacity>
@@ -505,10 +510,19 @@ export const MobilityServicesScreen: React.FC = () => {
               )}
               <TouchableOpacity
                 style={[styles.primaryButton, { backgroundColor: themeColors.secondary }]}
-                onPress={() => settleCreditReserve('Mercado Pago')}
+                onPress={() => {
+                  settleCreditReserve('Mercado Pago');
+                  showNotification(
+                    'Reserva Concluída',
+                    'Sua reserva foi concluída e você já pode solicitar uma nova quando precisar.',
+                    'info'
+                  );
+                }}
               >
-                <MaterialIcons name="check-circle" size={18} color="#ffffff" />
-                <Text style={styles.primaryButtonText}>Concluir / Liberar Nova Reserva</Text>
+                <MaterialIcons name="check-circle" size={18} color={themeColors.onSecondary} />
+                <Text style={[styles.primaryButtonText, { color: themeColors.onSecondary }]}>
+                  Concluir / Liberar Nova Reserva
+                </Text>
               </TouchableOpacity>
             </View>
           ) : (
@@ -529,7 +543,7 @@ export const MobilityServicesScreen: React.FC = () => {
                   <TouchableOpacity
                     key={amount}
                     style={styles.presetButton}
-                    onPress={() => setReserveAmount(String(amount))}
+                    onPress={() => setReserveAmount(`${amount},00`)}
                   >
                     <Text style={styles.presetText}>R$ {amount},00</Text>
                   </TouchableOpacity>
@@ -584,7 +598,7 @@ export const MobilityServicesScreen: React.FC = () => {
                   color={acceptedTerms ? themeColors.primary : themeColors.outline}
                 />
                 <Text style={styles.termsText}>
-                  Concordo com o prazo de compensação de até 30 dias úteis.
+                  Confirmo a liberação imediata do crédito emergencial de reserva no meu passe selecionado.
                 </Text>
               </TouchableOpacity>
 

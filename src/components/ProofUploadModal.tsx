@@ -11,7 +11,7 @@ export const ProofUploadModal: React.FC = () => {
   const styles = createStyles(themeColors);
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
 
-  const studentCard = cards.find((card) => isStudentPass(card.type)) || cards[0];
+  const studentCard = cards.find((card) => isStudentPass(card.type)) || null;
 
   if (!isProofModalOpen) return null;
 
@@ -34,17 +34,29 @@ export const ProofUploadModal: React.FC = () => {
   };
 
   const handleConfirmUpload = () => {
-    const fileToSubmit = selectedFile || 'declaracao_matricula_2026.pdf (1.4 MB)';
     if (!studentCard) {
       setProofModalOpen(false);
+      showNotification(
+        'Passe Estudantil Necessário',
+        'Adicione um Passe Escolar ou Universitário antes de renovar comprovante estudantil.',
+        'warning'
+      );
       return;
     }
-    renewStudentProof(studentCard.id, fileToSubmit);
+    if (!selectedFile) {
+      showNotification(
+        'Selecione o Comprovante',
+        'Anexe o arquivo PDF ou imagem da sua declaração de matrícula antes de enviar.',
+        'error'
+      );
+      return;
+    }
+    renewStudentProof(studentCard.id, selectedFile);
     setProofModalOpen(false);
     setSelectedFile(null);
     showNotification(
       'Comprovante Validado',
-      'Sua cota mensal e a validade do Passe Estudante foram renovadas com 50% de desconto.',
+      `Sua cota mensal e a validade do ${studentCard.title} foram renovadas com meia-tarifa (R$ 2,20).`,
       'success'
     );
   };
@@ -96,13 +108,16 @@ export const ProofUploadModal: React.FC = () => {
           <View style={styles.infoTip}>
             <MaterialIcons name="verified" size={16} color={themeColors.secondary} />
             <Text style={styles.infoTipText}>
-              Aprovação instantânea para instituições cadastradas na SPTrans / EMTU.
+              Após o envio, a validade do passe estudantil e sua cota de 50 viagens são atualizadas.
             </Text>
           </View>
 
-          <TouchableOpacity style={styles.submitBtn} onPress={handleConfirmUpload}>
+          <TouchableOpacity
+            style={[styles.submitBtn, !selectedFile && { opacity: 0.55 }]}
+            onPress={handleConfirmUpload}
+          >
             <MaterialIcons name="check" size={20} color="#ffffff" />
-            <Text style={styles.submitBtnText}>Enviar para Análise</Text>
+            <Text style={styles.submitBtnText}>Confirmar e Validar Comprovante</Text>
           </TouchableOpacity>
         </View>
       </View>

@@ -1,0 +1,272 @@
+{
+  "info": {
+    "name": "SmartCard BUS API Collection (Postman / Insomnia)",
+    "_postman_id": "a7f9c4b0-42a1-4b2c-9a0b-smartcardbus01",
+    "description": "Coleção oficial de testes de API do projeto SmartCard BUS cobrindo Health, CSRF, Autenticação JWT, RBAC (Admin vs. Usuário), Passes, Recargas, Transferências, Mobilidade e Mercado Pago.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3001" },
+    { "key": "jwtToken", "value": "" },
+    { "key": "csrfToken", "value": "" },
+    { "key": "userId", "value": "usr_demo_smartcard" },
+    { "key": "cardId", "value": "card-demo-001" }
+  ],
+  "item": [
+    {
+      "name": "1. Infra & Documentação",
+      "item": [
+        {
+          "name": "GET Health Check",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Banco MySQL online', () => pm.expect(pm.response.json().status).to.eql('online'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-Security-Protocol", "value": "Anti-Gravidade-v1" }],
+            "url": "{{baseUrl}}/api/health"
+          }
+        },
+        {
+          "name": "GET OpenAPI Spec JSON",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/docs/openapi.json"
+          }
+        },
+        {
+          "name": "GET CSRF Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.collectionVariables.set('csrfToken', data.csrfToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/csrf-token"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Autenticação & Sessão (JWT + scrypt)",
+      "item": [
+        {
+          "name": "POST Cadastrar Passageiro",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Criado (201) ou Conflito esperado (409)', () => pm.expect([201, 409]).to.include(pm.response.code));",
+                  "if (pm.response.code === 201) {",
+                  "  const data = pm.response.json();",
+                  "  pm.collectionVariables.set('jwtToken', data.token);",
+                  "  pm.collectionVariables.set('userId', data.user.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Security-Protocol", "value": "Anti-Gravidade-v1" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Rafael Passageiro Teste\",\n  \"cpf\": \"529.982.247-25\",\n  \"email\": \"rafael.teste@smartcardbus.com.br\",\n  \"phone\": \"(11) 98765-4321\",\n  \"birthDate\": \"10/04/2001\",\n  \"password\": \"SenhaForte@2026\",\n  \"whatsappAlerts\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/register"
+          }
+        },
+        {
+          "name": "POST Login (Emite JWT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.test('Retorna token JWT', () => pm.expect(data.token).to.be.a('string'));",
+                  "pm.collectionVariables.set('jwtToken', data.token);",
+                  "if (data.state?.user?.id) pm.collectionVariables.set('userId', data.state.user.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Security-Protocol", "value": "Anti-Gravidade-v1" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"rafael.teste@smartcardbus.com.br\",\n  \"password\": \"SenhaForte@2026\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "GET Usuário Autenticado e Permissões RBAC (/api/auth/me)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Possui objeto RBAC', () => pm.expect(pm.response.json().rbac).to.have.property('role'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }],
+            "url": "{{baseUrl}}/api/auth/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Passes, Recarga & Transferência",
+      "item": [
+        {
+          "name": "POST Criar Passe Digital",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+              { "key": "X-Security-Protocol", "value": "Anti-Gravidade-v1" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"{{cardId}}\",\n  \"userId\": \"{{userId}}\",\n  \"type\": \"estudante\",\n  \"title\": \"Passe Estudante\",\n  \"tag\": \"MEIA TARIFA\",\n  \"number\": \"4821\",\n  \"balance\": 20.0,\n  \"ridesCount\": 4,\n  \"holder\": \"RAFAEL PASSAGEIRO\",\n  \"isBlocked\": false,\n  \"colors\": [\"#003ec8\", \"#0d53fc\"]\n}"
+            },
+            "url": "{{baseUrl}}/api/cards"
+          }
+        },
+        {
+          "name": "POST Recarregar Passe (ACID)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+              { "key": "X-Security-Protocol", "value": "Anti-Gravidade-v1" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"{{userId}}\",\n  \"amount\": 50,\n  \"paymentMethod\": \"Mercado Pago Pix\"\n}"
+            },
+            "url": "{{baseUrl}}/api/cards/{{cardId}}/recharge"
+          }
+        },
+        {
+          "name": "PATCH Bloquear / Desbloquear Passe",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+              { "key": "X-Security-Protocol", "value": "Anti-Gravidade-v1" }
+            ],
+            "url": "{{baseUrl}}/api/cards/{{cardId}}/block"
+          }
+        },
+        {
+          "name": "POST Transferir Saldo",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+              { "key": "X-Security-Protocol", "value": "Anti-Gravidade-v1" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"{{userId}}\",\n  \"sourceId\": \"{{cardId}}\",\n  \"targetInfo\": \"123.456.789-00\",\n  \"amount\": 10,\n  \"isExternal\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/cards/transfer"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Gateway Mercado Pago",
+      "item": [
+        {
+          "name": "POST Criar Cobrança Pix",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+              { "key": "X-Security-Protocol", "value": "Anti-Gravidade-v1" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"{{userId}}\",\n  \"cardId\": \"{{cardId}}\",\n  \"amount\": 25.0,\n  \"description\": \"Recarga SmartCard BUS via Pix\",\n  \"operationType\": \"recharge\",\n  \"payer\": {\n    \"email\": \"rafael.teste@smartcardbus.com.br\",\n    \"firstName\": \"Rafael\",\n    \"cpf\": \"529.982.247-25\"\n  }\n}"
+            },
+            "url": "{{baseUrl}}/api/mercadopago/pix"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Administração (RBAC)",
+      "item": [
+        {
+          "name": "GET Listar Usuários (Admin / Operator)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }],
+            "url": "{{baseUrl}}/api/admin/users?limit=20&offset=0"
+          }
+        },
+        {
+          "name": "GET Métricas Consolidadas (Somente Admin)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }],
+            "url": "{{baseUrl}}/api/admin/metrics"
+          }
+        },
+        {
+          "name": "PATCH Alterar Role RBAC (Somente Admin)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+              { "key": "X-Security-Protocol", "value": "Anti-Gravidade-v1" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"operator\"\n}"
+            },
+            "url": "{{baseUrl}}/api/admin/users/{{userId}}/role"
+          }
+        }
+      ]
+    }
+  ]
+}

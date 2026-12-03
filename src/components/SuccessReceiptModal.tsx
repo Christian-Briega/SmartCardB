@@ -21,7 +21,7 @@ export const SuccessReceiptModal: React.FC = () => {
       <View style={styles.overlay}>
         <View style={styles.sheet}>
           <View style={styles.checkBadge}>
-            <MaterialIcons name="check" size={32} color="#ffffff" />
+            <MaterialIcons name="check" size={32} color={themeColors.onSecondary} />
           </View>
 
           <Text style={styles.title}>{successReceipt.title}</Text>
@@ -38,7 +38,7 @@ export const SuccessReceiptModal: React.FC = () => {
           {/* Receipt Lines */}
           <View style={styles.receiptDetails}>
             <View style={styles.receiptRow}>
-              <Text style={styles.receiptLabel}>Passe de Destino</Text>
+              <Text style={styles.receiptLabel}>Referência / Destino</Text>
               <Text style={styles.receiptVal}>{successReceipt.cardTitle}</Text>
             </View>
             <View style={styles.receiptRow}>
@@ -56,16 +56,23 @@ export const SuccessReceiptModal: React.FC = () => {
           </View>
 
           {/* Action buttons */}
-          {selectedCard?.number && (
+          {(successReceipt.onPrimaryAction || selectedCard?.number) && (
             <TouchableOpacity
               style={styles.primaryBtn}
               onPress={() => {
+                const customAction = successReceipt.onPrimaryAction;
                 closeSuccessReceipt();
-                setQrModalOpen(true);
+                if (customAction) {
+                  customAction();
+                } else {
+                  setQrModalOpen(true);
+                }
               }}
             >
               <MaterialIcons name="qr-code-scanner" size={20} color="#ffffff" />
-              <Text style={styles.primaryBtnText}>Acessar Catraca QR</Text>
+              <Text style={styles.primaryBtnText}>
+                {successReceipt.primaryActionText || 'Acessar Catraca QR'}
+              </Text>
             </TouchableOpacity>
           )}
 
@@ -100,7 +107,7 @@ const createStyles = (themeColors: typeof Colors) => StyleSheet.create({
     justifyContent: 'center',
     marginTop: -46,
     borderWidth: 4,
-    borderColor: '#ffffff',
+    borderColor: themeColors.surfaceContainerLowest,
     shadowColor: themeColors.secondary,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,

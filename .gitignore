@@ -30,8 +30,13 @@ yarn-error.*
 .DS_Store
 *.pem
 
-# local env files
-.env*.local
+# local env files & secrets (nunca versionar credenciais reais)
+.env
+.env.*
+!.env.example
+
+# test coverage
+coverage/
 
 # typescript
 *.tsbuildinfo

@@ -1,0 +1,535 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "SmartCard BUS REST API",
+    "version": "1.0.0",
+    "description": "API REST oficial do aplicativo SmartCard BUS (mobilidade urbana e passes digitais). Protegida por autenticação JWT HMAC-SHA256, controle de acesso RBAC, hash de senhas scrypt, validação de entrada no servidor, sanitização anti-XSS, proteção anti-CSRF, CORS restritivo e Prepared Statements MySQL.",
+    "contact": {
+      "name": "Equipe SmartCard BUS"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://localhost:3001",
+      "description": "Servidor Local de Desenvolvimento"
+    },
+    {
+      "url": "https://smartcardbus.vercel.app",
+      "description": "Servidor de Produção (Vercel Serverless)"
+    }
+  ],
+  "tags": [
+    { "name": "Health & Docs", "description": "Verificação de saúde da API e documentação" },
+    { "name": "Auth & Security", "description": "Cadastro, login, JWT, CSRF e gestão de sessão" },
+    { "name": "Admin (RBAC)", "description": "Endpoints protegidos por perfis admin/operator" },
+    { "name": "Users", "description": "Perfil, estado consolidado, recarga automática e inativação" },
+    { "name": "Pass Cards & Transactions", "description": "Emissão, bloqueio, recarga e transferência entre passes" },
+    { "name": "Mobility Services", "description": "Cartões bancários, Plano Família, crédito emergencial e notificações" },
+    { "name": "Mercado Pago", "description": "Gateway Pix, Cartão/Checkout Pro e Webhook de liquidação" },
+    { "name": "Storage", "description": "Armazenamento seguro de sessão no banco" }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Token emitido em POST /api/auth/login ou POST /api/auth/register no formato `scbus.<payload>.<signature>`"
+      }
+    },
+    "schemas": {
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "ok": { "type": "boolean", "example": false },
+          "error": { "type": "string", "example": "Dados de entrada inválidos." },
+          "code": { "type": "string", "example": "VALIDATION_ERROR" },
+          "statusCode": { "type": "integer", "example": 400 },
+          "details": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": { "type": "string" },
+                "message": { "type": "string" }
+              }
+            }
+          },
+          "requestId": { "type": "string", "format": "uuid" },
+          "timestamp": { "type": "string", "format": "date-time" }
+        }
+      },
+      "RegisterRequest": {
+        "type": "object",
+        "required": ["name", "cpf", "email", "phone", "password"],
+        "properties": {
+          "name": { "type": "string", "example": "Maria Oliveira" },
+          "cpf": { "type": "string", "example": "529.982.247-25" },
+          "email": { "type": "string", "format": "email", "example": "maria@smartcardbus.com.br" },
+          "phone": { "type": "string", "example": "(11) 98765-4321" },
+          "birthDate": { "type": "string", "example": "15/05/1999" },
+          "password": { "type": "string", "minLength": 6, "example": "SenhaForte@2026" },
+          "whatsappAlerts": { "type": "boolean", "example": true }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": ["identifier", "password"],
+        "properties": {
+          "identifier": { "type": "string", "example": "maria@smartcardbus.com.br" },
+          "password": { "type": "string", "example": "SenhaForte@2026" }
+        }
+      },
+      "PassCardRequest": {
+        "type": "object",
+        "required": ["userId", "type", "title"],
+        "properties": {
+          "id": { "type": "string", "example": "card-001" },
+          "userId": { "type": "string", "example": "usr_1710000001" },
+          "type": { "type": "string", "enum": ["comum", "estudante", "universitario", "vt", "idoso", "pcd", "especial"] },
+          "title": { "type": "string", "example": "Passe Estudante" },
+          "tag": { "type": "string", "example": "MEIA TARIFA" },
+          "number": { "type": "string", "example": "4821" },
+          "balance": { "type": "number", "example": 25.5 },
+          "ridesCount": { "type": "integer", "example": 5 },
+          "holder": { "type": "string", "example": "MARIA OLIVEIRA" },
+          "isBlocked": { "type": "boolean", "example": false }
+        }
+      },
+      "RechargeRequest": {
+        "type": "object",
+        "required": ["userId", "amount"],
+        "properties": {
+          "userId": { "type": "string", "example": "usr_1710000001" },
+          "amount": { "type": "number", "minimum": 1, "maximum": 5000, "example": 50 },
+          "paymentMethod": { "type": "string", "example": "Mercado Pago Pix" },
+          "txId": { "type": "string", "example": "tx-1710000999" }
+        }
+      },
+      "TransferRequest": {
+        "type": "object",
+        "required": ["userId", "targetInfo", "amount"],
+        "properties": {
+          "userId": { "type": "string", "example": "usr_1710000001" },
+          "sourceId": { "type": "string", "example": "card-001" },
+          "targetInfo": { "type": "string", "example": "card-002" },
+          "amount": { "type": "number", "minimum": 1, "maximum": 5000, "example": 15 },
+          "isExternal": { "type": "boolean", "example": false },
+          "paidViaMercadoPago": { "type": "boolean", "example": false }
+        }
+      },
+      "RoleUpdateRequest": {
+        "type": "object",
+        "required": ["role"],
+        "properties": {
+          "role": { "type": "string", "enum": ["commuter", "student", "senior", "corporate", "operator", "admin"] }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/api/assistant/chat": {
+      "post": {
+        "tags": ["Health & Docs"],
+        "summary": "Envia pergunta para o Assistente Virtual com IA online gratuita e contexto real da carteira",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "example": {
+                "message": "Qual é meu saldo atual e quantas viagens consigo fazer?",
+                "history": [],
+                "appContext": {
+                  "firstName": "Rafael",
+                  "cards": [
+                    {
+                      "title": "Passe Escolar",
+                      "type": "estudante",
+                      "balance": 22,
+                      "ridesCount": 10,
+                      "fare": 2.2,
+                      "isBlocked": false,
+                      "isSelected": true
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Resposta gerada pela IA online ou contingência contextual" },
+          "400": { "description": "Mensagem ausente ou maior que 1500 caracteres" },
+          "429": { "description": "Rate limit excedido" }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "tags": ["Health & Docs"],
+        "summary": "Health check da API e do banco MySQL",
+        "responses": {
+          "200": {
+            "description": "Servidor online e banco acessível",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": "online",
+                  "database": "MySQL",
+                  "host": "127.0.0.1",
+                  "schema": "smartcard_bus",
+                  "security": {
+                    "passwordHashing": "scrypt",
+                    "auth": "JWT-HMAC-SHA256 + RBAC",
+                    "cors": "allowlist",
+                    "docs": "/api/docs"
+                  }
+                }
+              }
+            }
+          },
+          "500": { "description": "Erro interno de conexão", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
+        }
+      }
+    },
+    "/api/auth/csrf-token": {
+      "get": {
+        "tags": ["Auth & Security"],
+        "summary": "Gera token anti-CSRF assinado",
+        "responses": {
+          "200": {
+            "description": "Token anti-CSRF emitido",
+            "content": { "application/json": { "example": { "ok": true, "csrfToken": "nonce.exp.sig", "expiresInSeconds": 7200 } } }
+          }
+        }
+      }
+    },
+    "/api/auth/register": {
+      "post": {
+        "tags": ["Auth & Security"],
+        "summary": "Cadastra novo passageiro com validação de unicidade e hash scrypt",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RegisterRequest" } } }
+        },
+        "responses": {
+          "201": { "description": "Usuário criado com sucesso e token JWT emitido" },
+          "400": { "description": "Erro de validação de entrada", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+          "409": { "description": "Conflito de unicidade (CPF, e-mail, telefone ou nome já existente)" },
+          "429": { "description": "Rate limit excedido" }
+        }
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "tags": ["Auth & Security"],
+        "summary": "Autentica usuário por CPF ou E-mail e emite token JWT com perfil RBAC",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LoginRequest" } } }
+        },
+        "responses": {
+          "200": { "description": "Login realizado com sucesso ({ ok, token, state })" },
+          "400": { "description": "Campos obrigatórios ausentes" },
+          "401": { "description": "Credenciais inválidas" },
+          "403": { "description": "Conta inativada" },
+          "429": { "description": "Muitas tentativas (força bruta bloqueada)" }
+        }
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "tags": ["Auth & Security"],
+        "summary": "Retorna perfil autenticado e permissões RBAC do token Bearer",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Dados do usuário e matriz de permissões RBAC" },
+          "401": { "description": "Token ausente, inválido ou expirado" },
+          "404": { "description": "Usuário não localizado" }
+        }
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "tags": ["Auth & Security"],
+        "summary": "Encerra sessão ativa no banco",
+        "responses": { "200": { "description": "Sessão encerrada" } }
+      }
+    },
+    "/api/auth/login-phone": {
+      "post": {
+        "tags": ["Auth & Security"],
+        "summary": "Login via telefone/e-mail cadastrado",
+        "responses": { "200": { "description": "Autenticado com token JWT" }, "403": { "description": "Conta inativa" }, "404": { "description": "Conta não encontrada" } }
+      }
+    },
+    "/api/auth/social": {
+      "post": {
+        "tags": ["Auth & Security"],
+        "summary": "Autenticação ou vínculo de conta social (Google / Apple)",
+        "responses": { "200": { "description": "Conta social autenticada" } }
+      }
+    },
+    "/api/auth/reset-password": {
+      "post": {
+        "tags": ["Auth & Security"],
+        "summary": "Redefine senha armazenando novo hash scrypt",
+        "responses": { "200": { "description": "Senha atualizada" }, "400": { "description": "Senha fraca/inválida" }, "404": { "description": "Conta não encontrada" } }
+      }
+    },
+    "/api/session/current": {
+      "get": {
+        "tags": ["Auth & Security"],
+        "summary": "Recupera sessão ativa atual ao abrir o aplicativo",
+        "responses": { "200": { "description": "Estado da sessão ativa ou isLoggedIn: false" } }
+      }
+    },
+    "/api/admin/users": {
+      "get": {
+        "tags": ["Admin (RBAC)"],
+        "summary": "Lista usuários cadastrados (requer perfil admin ou operator)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 50 } },
+          { "name": "offset", "in": "query", "schema": { "type": "integer", "default": 0 } }
+        ],
+        "responses": {
+          "200": { "description": "Lista paginada de usuários (sem hash de senha)" },
+          "401": { "description": "Token ausente ou inválido" },
+          "403": { "description": "Perfil sem permissão RBAC" }
+        }
+      }
+    },
+    "/api/admin/metrics": {
+      "get": {
+        "tags": ["Admin (RBAC)"],
+        "summary": "Métricas consolidadas da plataforma (requer perfil admin)",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "KPIs de usuários, cartões, saldo, transações e pagamentos" },
+          "401": { "description": "Não autenticado" },
+          "403": { "description": "Acesso restrito a administradores" }
+        }
+      }
+    },
+    "/api/admin/users/{userId}/role": {
+      "patch": {
+        "tags": ["Admin (RBAC)"],
+        "summary": "Atualiza perfil/papel RBAC de um usuário (requer perfil admin)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "userId", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RoleUpdateRequest" } } }
+        },
+        "responses": {
+          "200": { "description": "Papel RBAC atualizado" },
+          "400": { "description": "Papel inválido" },
+          "401": { "description": "Não autenticado" },
+          "403": { "description": "Acesso restrito a administradores" },
+          "404": { "description": "Usuário não encontrado" }
+        }
+      }
+    },
+    "/api/users/{userId}/state": {
+      "get": {
+        "tags": ["Users"],
+        "summary": "Obtém estado completo do usuário (passes, extrato, cartões, notificações)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "userId", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Estado completo do passageiro" },
+          "403": { "description": "Bloqueado por proteção anti-IDOR" },
+          "404": { "description": "Usuário não encontrado" }
+        }
+      }
+    },
+    "/api/users/{userId}": {
+      "patch": {
+        "tags": ["Users"],
+        "summary": "Atualiza perfil, avatar e preferências de segurança do usuário",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "userId", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Perfil atualizado" },
+          "403": { "description": "Bloqueado por proteção anti-IDOR" },
+          "404": { "description": "Usuário não encontrado" }
+        }
+      }
+    },
+    "/api/users/inactivate-account": {
+      "post": {
+        "tags": ["Users"],
+        "summary": "Inativa conta e bloqueia passes mediante confirmação de senha",
+        "responses": { "200": { "description": "Conta inativada" }, "400": { "description": "Senha ausente" }, "401": { "description": "Senha incorreta" }, "404": { "description": "Conta não localizada" } }
+      }
+    },
+    "/api/users/{userId}/auto-recharge": {
+      "put": {
+        "tags": ["Users"],
+        "summary": "Cria ou atualiza configuração de Recarga Automática (1:1)",
+        "parameters": [{ "name": "userId", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Recarga automática salva" } }
+      }
+    },
+    "/api/cards": {
+      "post": {
+        "tags": ["Pass Cards & Transactions"],
+        "summary": "Cria ou vincula um passe de transporte digital/físico",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PassCardRequest" } } }
+        },
+        "responses": { "201": { "description": "Passe criado/vinculado" } }
+      }
+    },
+    "/api/cards/{cardId}/block": {
+      "patch": {
+        "tags": ["Pass Cards & Transactions"],
+        "summary": "Alterna bloqueio temporário de segurança do passe",
+        "parameters": [{ "name": "cardId", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Status de bloqueio alternado" } }
+      }
+    },
+    "/api/cards/{cardId}/recharge": {
+      "post": {
+        "tags": ["Pass Cards & Transactions"],
+        "summary": "Recarga transacional ACID de saldo no passe",
+        "parameters": [{ "name": "cardId", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RechargeRequest" } } }
+        },
+        "responses": { "200": { "description": "Saldo recarregado ({ ok, newBalance })" }, "400": { "description": "Valor inválido" } }
+      }
+    },
+    "/api/cards/transfer": {
+      "post": {
+        "tags": ["Pass Cards & Transactions"],
+        "summary": "Transferência transacional ACID entre passes ou para outro passageiro",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TransferRequest" } } }
+        },
+        "responses": { "200": { "description": "Transferência concluída" }, "400": { "description": "Valor ou destino inválido" } }
+      }
+    },
+    "/api/cards/{cardId}/student-proof": {
+      "post": {
+        "tags": ["Pass Cards & Transactions"],
+        "summary": "Envia comprovante estudantil e renova validade/cota",
+        "parameters": [{ "name": "cardId", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Comprovante aprovado" } }
+      }
+    },
+    "/api/payment-cards": {
+      "post": {
+        "tags": ["Mobility Services"],
+        "summary": "Cadastra cartão bancário mascarado",
+        "responses": { "201": { "description": "Cartão bancário salvo" } }
+      }
+    },
+    "/api/payment-cards/{id}": {
+      "delete": {
+        "tags": ["Mobility Services"],
+        "summary": "Remove cartão bancário salvo",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Cartão bancário removido" } }
+      }
+    },
+    "/api/family-members": {
+      "post": {
+        "tags": ["Mobility Services"],
+        "summary": "Adiciona dependente ao Plano Família Integrado",
+        "responses": { "201": { "description": "Membro adicionado" } }
+      }
+    },
+    "/api/family-members/{id}": {
+      "delete": {
+        "tags": ["Mobility Services"],
+        "summary": "Remove dependente do Plano Família",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Membro removido" } }
+      }
+    },
+    "/api/credit-requests": {
+      "post": {
+        "tags": ["Mobility Services"],
+        "summary": "Solicita empréstimo emergencial ou reserva de crédito",
+        "responses": { "201": { "description": "Solicitação registrada" }, "400": { "description": "Tipo ou valor inválido" } }
+      }
+    },
+    "/api/credit-requests/settle": {
+      "post": {
+        "tags": ["Mobility Services"],
+        "summary": "Quita empréstimo emergencial ou reserva de crédito",
+        "responses": { "200": { "description": "Crédito liquidado" } }
+      }
+    },
+    "/api/notifications/{id}/read": {
+      "patch": {
+        "tags": ["Mobility Services"],
+        "summary": "Marca notificação como lida",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Notificação marcada como lida" } }
+      }
+    },
+    "/api/mercadopago/pix": {
+      "post": {
+        "tags": ["Mercado Pago"],
+        "summary": "Gera cobrança Pix (EMV + QR Code Base64) via Mercado Pago",
+        "responses": { "201": { "description": "Cobrança Pix criada" } }
+      }
+    },
+    "/api/mercadopago/card-payment": {
+      "post": {
+        "tags": ["Mercado Pago"],
+        "summary": "Processa pagamento com cartão / Checkout Pro",
+        "responses": { "200": { "description": "Pagamento aprovado" } }
+      }
+    },
+    "/api/mercadopago/approve/{orderId}": {
+      "post": {
+        "tags": ["Mercado Pago"],
+        "summary": "Confirma/liquida ordem Pix",
+        "parameters": [{ "name": "orderId", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Ordem aprovada" } }
+      }
+    },
+    "/api/mercadopago/status/{paymentId}": {
+      "get": {
+        "tags": ["Mercado Pago"],
+        "summary": "Consulta status da ordem de pagamento",
+        "parameters": [{ "name": "paymentId", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Status atual (pending/approved/rejected)" } }
+      }
+    },
+    "/api/mercadopago/webhook": {
+      "post": {
+        "tags": ["Mercado Pago"],
+        "summary": "Webhook oficial de liquidação automática Mercado Pago",
+        "responses": { "200": { "description": "Evento processado" }, "400": { "description": "paymentId ausente" } }
+      }
+    },
+    "/api/storage/{key}": {
+      "get": {
+        "tags": ["Storage"],
+        "summary": "Lê valor salvo em user_sessions",
+        "parameters": [{ "name": "key", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Valor retornado" } }
+      },
+      "put": {
+        "tags": ["Storage"],
+        "summary": "Salva/atualiza chave segura em user_sessions",
+        "parameters": [{ "name": "key", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Chave persistida" } }
+      },
+      "delete": {
+        "tags": ["Storage"],
+        "summary": "Remove chave de sessão",
+        "parameters": [{ "name": "key", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Chave removida" } }
+      }
+    }
+  }
+}

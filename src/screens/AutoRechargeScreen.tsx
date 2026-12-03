@@ -12,6 +12,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Colors, DarkColors, Spacing } from '../theme/colors';
 import { useApp } from '../context/AppContext';
 import { validateAutoRechargeConfig } from '../utils/autoRechargeLogic';
+import { getFareForPassType, isFreePass } from '../utils/passTypes';
 import { InteractiveButton } from '../components/InteractiveButton';
 import { mercadoPagoService, MercadoPagoPixResponse } from '../services/mercadoPagoService';
 import { MercadoPagoPixModal } from '../components/MercadoPagoPixModal';
@@ -27,6 +28,7 @@ export const AutoRechargeScreen: React.FC = () => {
     paymentCards,
     rechargeCard,
     setCurrentScreen,
+    setAddCardModalOpen,
     isDarkMode,
     showNotification,
   } = useApp();
@@ -34,13 +36,15 @@ export const AutoRechargeScreen: React.FC = () => {
   const styles = createStyles(themeColors);
 
   const [enabled, setEnabled] = useState(autoRecharge.enabled);
-  const [threshold, setThreshold] = useState(autoRecharge.threshold);
-  const [rechargeAmount, setRechargeAmount] = useState(autoRecharge.rechargeAmount);
+  const [threshold, setThreshold] = useState<number | null>(autoRecharge.threshold ?? 15);
+  const [rechargeAmount, setRechargeAmount] = useState<number | null>(autoRecharge.rechargeAmount ?? 50);
   const [whatsapp, setWhatsapp] = useState(autoRecharge.notificationsWhatsapp);
   const [paymentMethod, setPaymentMethod] = useState(autoRecharge.paymentMethod || 'mp_pix_auto');
   const [pixModalVisible, setPixModalVisible] = useState(false);
   const [activePixOrder, setActivePixOrder] = useState<MercadoPagoPixResponse | null>(null);
   const [isTriggeringNow, setIsTriggeringNow] = useState(false);
+  const activeFare = selectedCard ? getFareForPassType(selectedCard.type) : 4.4;
+  const activeIsFree = selectedCard ? isFreePass(selectedCard.type) : false;
 
   const handleTriggerAutoRechargeNow = async () => {
     if (!selectedCard) {
@@ -154,7 +158,7 @@ export const AutoRechargeScreen: React.FC = () => {
         <LinearGradient
           colors={
             enabled
-              ? [themeColors.primary, themeColors.primaryContainer, themeColors.secondary]
+              ? ['#003ec8', '#0d53fc', '#006c4a']
               : ['#475569', '#334155', '#1e293b']
           }
           start={{ x: 0, y: 0 }}
@@ -163,14 +167,14 @@ export const AutoRechargeScreen: React.FC = () => {
         >
           <View style={styles.heroTopRow}>
             <View style={styles.secureTag}>
-              <MaterialIcons name="bolt" size={14} color={themeColors.secondaryFixed} />
-              <Text style={styles.secureTagText}>PASSE SEGURO 24/7</Text>
+              <MaterialIcons name="bolt" size={14} color="#85f8c4" />
+              <Text style={styles.secureTagText}>RECARGA INTELIGENTE</Text>
             </View>
 
             <Switch
               value={enabled}
               onValueChange={setEnabled}
-              trackColor={{ false: '#64748b', true: themeColors.secondaryFixed }}
+              trackColor={{ false: '#64748b', true: '#10b981' }}
               thumbColor="#ffffff"
             />
           </View>
@@ -179,24 +183,24 @@ export const AutoRechargeScreen: React.FC = () => {
             {enabled ? 'Recarga Automática Ativa' : 'Recarga Automática Pausada'}
           </Text>
           <Text style={styles.heroDesc}>
-            Nunca mais fique preso na catraca. O SmartCard BUS recarrega seu passe sempre que o saldo estiver baixo.
+            Quando o saldo cair até o limite escolhido após um embarque, o SmartCard BUS recarrega seu passe automaticamente.
           </Text>
 
           <View style={styles.heroStatusRow}>
             <View
               style={[
                 styles.statusPulse,
-                { backgroundColor: enabled ? themeColors.secondaryFixed : themeColors.outlineVariant },
+                { backgroundColor: enabled ? '#85f8c4' : '#94a3b8' },
               ]}
             />
             <Text
               style={[
                 styles.heroStatusText,
-                { color: enabled ? themeColors.secondaryFixed : '#cbd5e1' },
+                { color: enabled ? '#85f8c4' : '#cbd5e1' },
               ]}
             >
               {enabled
-                ? 'Catraca sempre liberada • Validação contínua'
+                ? 'Monitoramento ativo após embarques'
                 : 'Pausado • Não haverá cobrança automática'}
             </Text>
           </View>
@@ -297,7 +301,9 @@ export const AutoRechargeScreen: React.FC = () => {
                 onPress={() => setRechargeAmount(val)}
               >
                 <Text style={[styles.optSub, isSelected && styles.optSubSelected]}>
-                  {val === 30 ? '6 viagens' : val === 50 ? 'Top (~11 viag.)' : '22 viagens'}
+                  {activeIsFree
+                    ? 'Tarifa isenta'
+                    : `~${Math.floor(val / activeFare)} viagens`}
                 </Text>
                 <Text style={[styles.optVal, isSelected && styles.optValSelected]}>
                   R$ {val}
@@ -372,8 +378,8 @@ export const AutoRechargeScreen: React.FC = () => {
         ) : (
           <View style={styles.noPaymentCard}>
             <Text style={styles.noPaymentCardText}>Deseja cobrar no cartão de crédito?</Text>
-            <TouchableOpacity onPress={() => setCurrentScreen('recharge')}>
-              <Text style={styles.addPaymentLink}>Cadastrar cartão na tela de recarga</Text>
+            <TouchableOpacity onPress={() => setAddCardModalOpen(true)}>
+              <Text style={styles.addPaymentLink}>Cadastrar cartão de pagamento</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -385,16 +391,16 @@ export const AutoRechargeScreen: React.FC = () => {
           <View style={styles.notifLeft}>
             <MaterialIcons name="chat" size={22} color={themeColors.secondary} />
             <View>
-              <Text style={styles.notifTitle}>Notificar via WhatsApp</Text>
+              <Text style={styles.notifTitle}>Notificar a cada recarga automática</Text>
               <Text style={styles.notifDesc}>
-                Receba o comprovante e aviso{'\n'}instantâneo no seu celular
+                Receba alerta no app sempre que o gatilho disparar
               </Text>
             </View>
           </View>
           <Switch
             value={whatsapp}
             onValueChange={setWhatsapp}
-            trackColor={{ false: '#cbd5e1', true: themeColors.secondaryContainer }}
+            trackColor={{ false: themeColors.outlineVariant, true: themeColors.secondaryContainer }}
             thumbColor={whatsapp ? themeColors.secondary : '#ffffff'}
           />
         </View>
@@ -424,7 +430,7 @@ export const AutoRechargeScreen: React.FC = () => {
         <Text style={[styles.paymentCardName, { color: themeColors.primary, marginLeft: 6 }]}>
           {isTriggeringNow
             ? 'Processando no Mercado Pago...'
-            : `Executar Recarga de R$ ${rechargeAmount},00 Agora via Mercado Pago`}
+            : `Testar Disparo Agora (R$ ${(rechargeAmount ?? 30).toFixed(2).replace('.', ',')})`}
         </Text>
       </TouchableOpacity>
       </View>
@@ -432,6 +438,7 @@ export const AutoRechargeScreen: React.FC = () => {
       <MercadoPagoPixModal
         visible={pixModalVisible}
         orderData={activePixOrder}
+        cardId={selectedCard?.id}
         cardTitle={selectedCard?.title || 'Passe SmartCard'}
         isDarkMode={isDarkMode}
         operationLabel="RECARGA AUTOMÁTICA"

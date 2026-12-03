@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -25,15 +25,32 @@ export const ForgotPasswordScreen: React.FC = () => {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [identifier, setIdentifier] = useState('');
   const [code, setCode] = useState('');
+  const [generatedCode, setGeneratedCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [resendTimer, setResendTimer] = useState(30);
+  const [resendTimer, setResendTimer] = useState(0);
   const [missingAtWarning, setMissingAtWarning] = useState(false);
   const hasPasswordLength = newPassword.length >= 8;
   const hasPasswordNumber = /\d/.test(newPassword);
   const hasPasswordUppercase = /[A-Z]/.test(newPassword);
+
+  useEffect(() => {
+    if (resendTimer <= 0) return;
+    const timer = setInterval(() => {
+      setResendTimer((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendTimer]);
+
+  const issueVerificationCode = () => {
+    const nextCode = String(Math.floor(100000 + Math.random() * 900000));
+    setGeneratedCode(nextCode);
+    setCode('');
+    setResendTimer(30);
+    return nextCode;
+  };
 
   const sanitizeEmail = formatEmailInput;
 
@@ -60,13 +77,21 @@ export const ForgotPasswordScreen: React.FC = () => {
       return;
     }
     setMissingAtWarning(false);
+    issueVerificationCode();
     setStep(2);
-    setResendTimer(30);
   };
 
   const handleVerifyCode = () => {
-    if (code.length < 4) {
-      showNotification('Código Incompleto', 'Digite o código de 4 a 6 dígitos.', 'error');
+    if (code.length < 6) {
+      showNotification('Código Incompleto', 'Digite o código de 6 dígitos gerado.', 'error');
+      return;
+    }
+    if (code !== generatedCode) {
+      showNotification(
+        'Código Incorreto',
+        'O código informado não confere com o código de verificação gerado.',
+        'error'
+      );
       return;
     }
     setStep(3);
@@ -76,7 +101,7 @@ export const ForgotPasswordScreen: React.FC = () => {
     if (!hasPasswordLength || !hasPasswordNumber || !hasPasswordUppercase) {
       showNotification(
         'Requisitos de Senha',
-        'Sua senha precisa ter pelo menos 8 dígitos, 1 número e 1 letra maiúscula.',
+        'Sua senha precisa ter pelo menos 8 caracteres, 1 número e 1 letra maiúscula.',
         'error'
       );
       return;
@@ -152,7 +177,7 @@ export const ForgotPasswordScreen: React.FC = () => {
 
           <Text style={styles.inputLabel}>Digite seu E-mail</Text>
           <View style={styles.inputBox}>
-            <MaterialIcons name="badge" size={20} color={themeColors.outline} />
+            <MaterialIcons name="mail-outline" size={20} color={themeColors.outline} />
             <TextInput
               style={[styles.textInput, { outlineStyle: 'none' } as any]}
               value={identifier}
@@ -189,10 +214,16 @@ export const ForgotPasswordScreen: React.FC = () => {
           <View style={styles.iconCircle}>
             <MaterialIcons name="mark-email-read" size={32} color={themeColors.secondary} />
           </View>
-          <Text style={styles.stepTitle}>Digite o código enviado</Text>
+          <Text style={styles.stepTitle}>Digite o código de verificação</Text>
           <Text style={styles.stepDesc}>
-            Enviamos um código de 6 dígitos para o número/e-mail associado a: <Text style={{ fontWeight: '700' }}>{identifier}</Text>
+            Código gerado para a conta <Text style={{ fontWeight: '700' }}>{identifier}</Text>. Use o código abaixo para confirmar a redefinição:
           </Text>
+          <View style={styles.emailWarning}>
+            <MaterialIcons name="verified-user" size={18} color={themeColors.onTertiaryContainer} />
+            <Text style={styles.emailWarningText}>
+              Código de segurança desta sessão: <Text style={{ fontWeight: '800', letterSpacing: 2 }}>{generatedCode}</Text>
+            </Text>
+          </View>
 
           <Text style={styles.inputLabel}>Código de 6 dígitos</Text>
           <View style={styles.inputBox}>
@@ -217,13 +248,16 @@ export const ForgotPasswordScreen: React.FC = () => {
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.resendBtn}
+            style={[styles.resendBtn, resendTimer > 0 && { opacity: 0.5 }]}
+            disabled={resendTimer > 0}
             onPress={() => {
-              showNotification('Novo Código', 'Código reenviado por SMS e E-mail.', 'info');
-              setResendTimer(30);
+              issueVerificationCode();
+              showNotification('Novo Código Gerado', 'Um novo código de 6 dígitos foi gerado.', 'info');
             }}
           >
-            <Text style={styles.resendBtnText}>Reenviar código</Text>
+            <Text style={styles.resendBtnText}>
+              {resendTimer > 0 ? `Gerar novo código em ${resendTimer}s` : 'Gerar novo código'}
+            </Text>
           </TouchableOpacity>
         </View>
       )}
@@ -272,7 +306,7 @@ export const ForgotPasswordScreen: React.FC = () => {
                 color={hasPasswordLength ? themeColors.secondary : themeColors.outline}
               />
               <Text style={[styles.checkText, hasPasswordLength && styles.checkTextActive]}>
-                8+ dígitos
+                8+ caracteres
               </Text>
             </View>
 

@@ -42,6 +42,30 @@ function getCandidateBaseUrls(): string[] {
   return Array.from(candidates);
 }
 
+let activeBearerToken: string | null = null;
+
+export function setApiAuthToken(token: string | null): void {
+  activeBearerToken = token ? token.trim() : null;
+}
+
+export function getApiAuthToken(): string | null {
+  return activeBearerToken;
+}
+
+function buildApiHeaders(extraHeaders?: HeadersInit): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'X-Security-Protocol': 'Anti-Gravidade-v1',
+  };
+  if (activeBearerToken) {
+    headers.Authorization = `Bearer ${activeBearerToken}`;
+  }
+  if (extraHeaders && typeof extraHeaders === 'object' && !Array.isArray(extraHeaders)) {
+    Object.assign(headers, extraHeaders as Record<string, string>);
+  }
+  return headers;
+}
+
 async function apiRequest<T>(
   endpoint: string,
   options: RequestInit = {}
@@ -53,11 +77,7 @@ async function apiRequest<T>(
     try {
       const response = await fetch(`${baseUrl}${endpoint}`, {
         ...options,
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Security-Protocol': 'Anti-Gravidade-v1',
-          ...(options.headers || {}),
-        },
+        headers: buildApiHeaders(options.headers),
       });
 
       if (!response.ok) {
@@ -74,21 +94,24 @@ async function apiRequest<T>(
 }
 
 export const mysqlApiService = {
-  /**
-   * Verifica status do servidor Backend e conexão ativa com o MySQL
-   */
+  setAuthToken(token: string | null): void {
+    setApiAuthToken(token);
+  },
+
+  clearAuthToken(): void {
+    setApiAuthToken(null);
+  },
+
   async checkHealth(): Promise<{ status: string; database: string } | null> {
     return apiRequest<{ status: string; database: string }>('/health', {
       method: 'GET',
     });
   },
 
-  /**
-   * Recupera a sessão ativa e o estado completo salvo no MySQL ao iniciar/recarregar o app
-   */
   async getCurrentSession(): Promise<{
     ok: boolean;
     isLoggedIn: boolean;
+    token?: string;
     state: MysqlUserFullState | null;
   } | null> {
     return apiRequest('/session/current', { method: 'GET' });
@@ -96,6 +119,7 @@ export const mysqlApiService = {
 
   async logoutSession(): Promise<boolean> {
     const res = await apiRequest<{ ok: boolean }>('/auth/logout', { method: 'POST' });
+    setApiAuthToken(null);
     return Boolean(res?.ok);
   },
 
@@ -103,17 +127,20 @@ export const mysqlApiService = {
     userId?: string;
     name?: string;
     card: PassCard;
-  }): Promise<{ ok: boolean; state?: MysqlUserFullState } | null> {
-    return apiRequest('/auth/demo', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
+  }): Promise<{ ok: boolean; token?: string; state?: MysqlUserFullState } | null> {
+    const res = await apiRequest<{ ok: boolean; token?: string; state?: MysqlUserFullState }>(
+      '/auth/demo',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+    if (res?.ok && res.token) {
+      setApiAuthToken(res.token);
+    }
+    return res;
   },
 
-  /**
-   * Persistência de chaves e sessões diretamente na tabela user_sessions do MySQL
-   * (Substitui o antigo window.localStorage)
-   */
   async setStorageItem(key: string, value: string, userId?: string): Promise<boolean> {
     const res = await apiRequest<{ ok: boolean }>(
       `/storage/${encodeURIComponent(key)}`,
@@ -141,9 +168,6 @@ export const mysqlApiService = {
     return Boolean(res?.ok);
   },
 
-  /**
-   * Autenticação e Cadastro de Usuários no MySQL
-   */
   async registerUser(payload: {
     id?: string;
     name: string;
@@ -157,6 +181,7 @@ export const mysqlApiService = {
     ok: boolean;
     field?: string;
     error?: string;
+    token?: string;
     user?: User & { id: string };
     state?: MysqlUserFullState;
   } | null> {
@@ -166,14 +191,12 @@ export const mysqlApiService = {
       try {
         const response = await fetch(`${baseUrl}/auth/register`, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Security-Protocol': 'Anti-Gravidade-v1',
-          },
+          headers: buildApiHeaders(),
           body: JSON.stringify(payload),
         });
         const data = await response.json().catch(() => ({}));
         if (response.ok && data?.ok) {
+          if (data.token) setApiAuthToken(data.token);
           return data;
         }
         if (response.status === 409 || response.status === 400) {
@@ -182,7 +205,7 @@ export const mysqlApiService = {
             field: data?.field,
             error:
               data?.error ||
-              'Já existe uma conta cadastrada com estes dados pessoais (CPF, e-mail, celular ou nome).',
+              'Já existe uma conta cadastrada com estes dados pessoais (CPF, e-mail ou celular).',
           };
         }
       } catch {
@@ -195,21 +218,25 @@ export const mysqlApiService = {
   async loginUser(
     identifier: string,
     password?: string
-  ): Promise<{ ok: boolean; inactive?: boolean; error?: string; state?: MysqlUserFullState } | null> {
+  ): Promise<{
+    ok: boolean;
+    inactive?: boolean;
+    error?: string;
+    token?: string;
+    state?: MysqlUserFullState;
+  } | null> {
     if (typeof fetch === 'undefined') return null;
     const baseUrls = getCandidateBaseUrls();
     for (const baseUrl of baseUrls) {
       try {
         const response = await fetch(`${baseUrl}/auth/login`, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Security-Protocol': 'Anti-Gravidade-v1',
-          },
+          headers: buildApiHeaders(),
           body: JSON.stringify({ identifier, password }),
         });
         const data = await response.json().catch(() => ({}));
         if (response.ok && data?.ok) {
+          if (data.token) setApiAuthToken(data.token);
           return data;
         }
         if (response.status === 403 && data?.inactive) {
@@ -234,42 +261,18 @@ export const mysqlApiService = {
     return null;
   },
 
-  async getBrevoEmailStatus(): Promise<{
-    ok: boolean;
-    configured: boolean;
-    senderEmail?: string | null;
-  } | null> {
-    return apiRequest('/email/status', { method: 'GET' });
-  },
-
-  async saveBrevoEmailConfig(payload: {
-    brevoApiKey: string;
-    senderEmail?: string;
-  }): Promise<boolean> {
-    const res = await apiRequest<{ ok: boolean }>('/email/config', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-    return Boolean(res?.ok);
-  },
-
   async sendOtpCode(payload: {
     email?: string;
     identifier?: string;
     phone?: string;
     channel?: 'email' | 'sms' | 'whatsapp';
     mode?: 'login' | 'verify' | 'reset_password';
-    brevoApiKey?: string;
-    senderEmail?: string;
-    forceNew?: boolean;
   }): Promise<{
     ok: boolean;
-    email?: string;
     channel?: string;
-    providerStatus?: string;
-    senderEmail?: string | null;
-    needsBrevoKey?: boolean;
-    inactive?: boolean;
+    deliveryStatus?: string;
+    expiresInSeconds?: number;
+    devCode?: string;
     error?: string;
   }> {
     if (typeof fetch !== 'undefined') {
@@ -278,36 +281,17 @@ export const mysqlApiService = {
         try {
           const response = await fetch(`${baseUrl}/auth/send-otp`, {
             method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-Security-Protocol': 'Anti-Gravidade-v1',
-            },
+            headers: buildApiHeaders(),
             body: JSON.stringify(payload),
           });
           const data = await response.json().catch(() => ({}));
           if (response.ok && data?.ok) {
             return data;
           }
-          if (response.ok && (data?.needsBrevoKey || data?.ok === false)) {
-            return {
-              ok: false,
-              needsBrevoKey: Boolean(data.needsBrevoKey),
-              error: data.error,
-            };
-          }
-          if (response.status === 403 && data?.inactive) {
-            return {
-              ok: false,
-              inactive: true,
-              error:
-                data?.error ||
-                'Esta conta está inativada. Realize o cadastro novamente para reativar seu acesso.',
-            };
-          }
           if (response.status === 400 || response.status === 404) {
             return {
               ok: false,
-              error: data?.error || 'Não foi possível enviar o código para este e-mail.',
+              error: data?.error || 'Não foi possível enviar o código de verificação.',
             };
           }
         } catch {
@@ -318,7 +302,7 @@ export const mysqlApiService = {
 
     return {
       ok: false,
-      error: 'Não foi possível conectar ao servidor para enviar o e-mail via Brevo.',
+      error: 'Não foi possível conectar ao servidor para enviar o código de verificação.',
     };
   },
 
@@ -327,12 +311,9 @@ export const mysqlApiService = {
     identifier?: string;
     phone?: string;
     code: string;
-    mode?: 'login' | 'verify' | 'reset_password';
   }): Promise<{
     ok: boolean;
     verified?: boolean;
-    state?: MysqlUserFullState;
-    inactive?: boolean;
     error?: string;
   }> {
     if (typeof fetch !== 'undefined') {
@@ -341,31 +322,17 @@ export const mysqlApiService = {
         try {
           const response = await fetch(`${baseUrl}/auth/verify-otp`, {
             method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-Security-Protocol': 'Anti-Gravidade-v1',
-            },
+            headers: buildApiHeaders(),
             body: JSON.stringify(payload),
           });
           const data = await response.json().catch(() => ({}));
           if (response.ok && data?.ok) {
             return data;
           }
-          if (response.status === 403 && data?.inactive) {
-            return {
-              ok: false,
-              inactive: true,
-              error:
-                data?.error ||
-                'Esta conta está inativada. Realize o cadastro novamente para reativar seu acesso.',
-            };
-          }
           if (response.status === 400 || response.status === 401 || response.status === 404) {
             return {
               ok: false,
-              error:
-                data?.error ||
-                'Código incorreto ou expirado. Confira os 6 dígitos enviados para o seu e-mail.',
+              error: data?.error || 'Código incorreto ou expirado.',
             };
           }
         } catch {
@@ -378,11 +345,27 @@ export const mysqlApiService = {
 
   async loginWithPhone(
     phone: string
-  ): Promise<{ ok: boolean; state?: MysqlUserFullState } | null> {
-    return apiRequest('/auth/login-phone', {
+  ): Promise<{
+    ok: boolean;
+    inactive?: boolean;
+    error?: string;
+    token?: string;
+    state?: MysqlUserFullState;
+  } | null> {
+    const res = await apiRequest<{
+      ok: boolean;
+      inactive?: boolean;
+      error?: string;
+      token?: string;
+      state?: MysqlUserFullState;
+    }>('/auth/login-phone', {
       method: 'POST',
       body: JSON.stringify({ phone }),
     });
+    if (res?.ok && res.token) {
+      setApiAuthToken(res.token);
+    }
+    return res;
   },
 
   async authenticateSocial(payload: {
@@ -390,11 +373,28 @@ export const mysqlApiService = {
     name: string;
     email: string;
     mode: 'login' | 'register' | 'link';
-  }): Promise<{ ok: boolean; state?: MysqlUserFullState } | null> {
-    return apiRequest('/auth/social', {
+    userId?: string;
+  }): Promise<{
+    ok: boolean;
+    inactive?: boolean;
+    error?: string;
+    token?: string;
+    state?: MysqlUserFullState;
+  } | null> {
+    const res = await apiRequest<{
+      ok: boolean;
+      inactive?: boolean;
+      error?: string;
+      token?: string;
+      state?: MysqlUserFullState;
+    }>('/auth/social', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+    if (res?.ok && res.token) {
+      setApiAuthToken(res.token);
+    }
+    return res;
   },
 
   async resetPassword(identifier: string, newPassword: string): Promise<boolean> {
@@ -441,14 +441,12 @@ export const mysqlApiService = {
       try {
         const response = await fetch(`${baseUrl}/users/inactivate-account`, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Security-Protocol': 'Anti-Gravidade-v1',
-          },
+          headers: buildApiHeaders(),
           body: JSON.stringify(payload),
         });
         const data = await response.json().catch(() => ({}));
         if (response.ok && data?.ok) {
+          setApiAuthToken(null);
           return { ok: true };
         }
         if (response.status === 400 || response.status === 401 || response.status === 404) {
@@ -464,9 +462,6 @@ export const mysqlApiService = {
     return { ok: false, error: 'Não foi possível conectar ao servidor MySQL para inativar a conta.' };
   },
 
-  /**
-   * Operações de Cartões de Transporte e Transações no MySQL
-   */
   async createPassCard(payload: {
     id: string;
     userId: string;
@@ -564,6 +559,18 @@ export const mysqlApiService = {
     return Boolean(res?.ok);
   },
 
+  async deletePaymentCard(id: string): Promise<boolean> {
+    const res = await apiRequest<{ ok: boolean }>(
+      `/payment-cards/${encodeURIComponent(id)}`,
+      { method: 'DELETE' }
+    );
+    return Boolean(res?.ok);
+  },
+
+  async removePaymentCard(id: string): Promise<boolean> {
+    return this.deletePaymentCard(id);
+  },
+
   async updateAutoRecharge(
     userId: string,
     config: AutoRechargeConfig
@@ -587,6 +594,18 @@ export const mysqlApiService = {
       body: JSON.stringify({ ...member, userId }),
     });
     return Boolean(res?.ok);
+  },
+
+  async deleteFamilyMember(id: string): Promise<boolean> {
+    const res = await apiRequest<{ ok: boolean }>(
+      `/family-members/${encodeURIComponent(id)}`,
+      { method: 'DELETE' }
+    );
+    return Boolean(res?.ok);
+  },
+
+  async removeFamilyMember(id: string): Promise<boolean> {
+    return this.deleteFamilyMember(id);
   },
 
   async createCreditRequest(payload: {
@@ -623,9 +642,6 @@ export const mysqlApiService = {
     return Boolean(res?.ok);
   },
 
-  /**
-   * Gateway Oficial Mercado Pago via Backend MySQL
-   */
   async createMercadoPagoPix(payload: {
     orderId?: string;
     paymentId?: string;
@@ -697,4 +713,3 @@ export const mysqlApiService = {
     });
   },
 };
-

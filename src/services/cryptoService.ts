@@ -26,8 +26,21 @@ export async function deriveBiometricKey(userId: string, salt: string): Promise<
   return await sha256Hash(combined);
 }
 
+let runtimeSessionSigningKey: string | null = null;
+
+function getClientSigningKey(): string {
+  const envKey = process.env.EXPO_PUBLIC_SESSION_SIGNING_SALT;
+  if (envKey && envKey.trim().length >= 16) {
+    return envKey.trim();
+  }
+  if (!runtimeSessionSigningKey) {
+    runtimeSessionSigningKey = generateSecureUUID();
+  }
+  return runtimeSessionSigningKey;
+}
+
 /**
- * Generates a mock bank-level JWT with signature for offline authentication
+ * Generates a client-side signed JWT for offline session fingerprinting
  */
 export async function generateSecureJwt(payload: {
   userId: string;
@@ -38,7 +51,7 @@ export async function generateSecureJwt(payload: {
   const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
   const exp = Math.floor(Date.now() / 1000) + 86400 * 30; // 30 days
   const body = btoa(JSON.stringify({ ...payload, exp, iat: Math.floor(Date.now() / 1000) }));
-  const signature = await sha256Hash(`${header}.${body}.smartcard_master_secret_2026`);
+  const signature = await sha256Hash(`${header}.${body}.${getClientSigningKey()}`);
   return `${header}.${body}.${signature.slice(0, 32)}`;
 }
 

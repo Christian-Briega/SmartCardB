@@ -50,13 +50,6 @@ export const PassSelectionScreen: React.FC = () => {
           );
         })}
       </View>
-
-      <View style={styles.specialNote}>
-        <MaterialIcons name="info-outline" size={18} color={themeColors.tertiary} />
-        <Text style={styles.specialNoteText}>
-          O Passe Especial é destinado a entidades beneficentes.
-        </Text>
-      </View>
     </ScrollView>
   );
 };

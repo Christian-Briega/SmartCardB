@@ -35,22 +35,43 @@ export const AddPaymentCardModal: React.FC = () => {
     setCvv('');
   };
 
-  const handleSaveCard = () => {
-    if (!cardNumber.trim() || cardNumber.length < 4) {
-      showNotification('Dados Incompletos', 'Informe o número do cartão.', 'error');
-      return;
+  const detectCardBrand = (digits: string): string => {
+    if (digits.startsWith('4')) return 'Visa';
+    if (/^5[1-5]/.test(digits) || /^2[2-7]/.test(digits)) return 'Mastercard';
+    if (/^3[47]/.test(digits)) return 'Amex';
+    if (/^(4011|4312|4389|4514|4576|5041|5066|509|6277|6362|6363|650|6516|6550)/.test(digits)) {
+      return 'Elo';
     }
+    return 'Cartão';
+  };
+
+  const handleSaveCard = () => {
+    const digitsOnly = cardNumber.replace(/\D/g, '');
     if (!bankName.trim() || !holderName.trim()) {
       showNotification('Dados Incompletos', 'Informe o apelido do cartão e o nome do titular.', 'error');
+      return;
+    }
+    if (digitsOnly.length < 13 || digitsOnly.length > 16) {
+      showNotification('Número Inválido', 'Informe um número de cartão válido (13 a 16 dígitos).', 'error');
+      return;
+    }
+    const expiryMatch = /^(0[1-9]|1[0-2])\/(\d{2})$/.exec(expiry.trim());
+    if (!expiryMatch) {
+      showNotification('Validade Inválida', 'Informe a validade do cartão no formato MM/AA (mês 01 a 12).', 'error');
+      return;
+    }
+    const cvvDigits = cvv.replace(/\D/g, '');
+    if (cvvDigits.length < 3 || cvvDigits.length > 4) {
+      showNotification('CVV Inválido', 'Informe o código de segurança CVV com 3 ou 4 dígitos.', 'error');
       return;
     }
 
     addPaymentCard({
       id: `card-${Date.now()}`,
       name: bankName.trim(),
-      number: `•••• ${cardNumber.slice(-4)}`,
+      number: `•••• ${digitsOnly.slice(-4)}`,
       holder: holderName.trim().toUpperCase(),
-      brand: 'Cartão',
+      brand: detectCardBrand(digitsOnly),
     });
 
     setAddCardModalOpen(false);
@@ -59,7 +80,7 @@ export const AddPaymentCardModal: React.FC = () => {
     setBankName('');
     setExpiry('');
     setCvv('');
-    showNotification('Cartão Adicionado! 💳', 'Cartão cadastrado com sucesso e disponível para pagamentos.', 'success');
+    showNotification('Cartão Adicionado', 'Cartão mascarado cadastrado com sucesso para pagamentos.', 'success');
   };
 
   return (
@@ -114,7 +135,7 @@ export const AddPaymentCardModal: React.FC = () => {
             />
           </View>
 
-          <Text style={styles.label}>Número do Cartão</Text>
+          <Text style={styles.label}>Número do Cartão *</Text>
           <View style={styles.inputBox}>
             <MaterialIcons name="payment" size={20} color={themeColors.outline} />
             <TextInput
@@ -132,7 +153,7 @@ export const AddPaymentCardModal: React.FC = () => {
 
           <View style={styles.row}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Validade</Text>
+              <Text style={styles.label}>Validade *</Text>
               <View style={styles.inputBox}>
                 <TextInput
                   style={[styles.input, { outlineStyle: 'none' } as any]}
@@ -151,7 +172,7 @@ export const AddPaymentCardModal: React.FC = () => {
             <View style={{ width: 12 }} />
 
             <View style={{ flex: 1 }}>
-              <Text style={styles.label}>CVV</Text>
+              <Text style={styles.label}>CVV *</Text>
               <View style={styles.inputBox}>
                 <TextInput
                   style={[styles.input, { outlineStyle: 'none' } as any]}
@@ -236,6 +257,8 @@ const createStyles = (themeColors: typeof Colors) => StyleSheet.create({
     alignItems: 'center',
     backgroundColor: themeColors.surfaceContainerLow,
     borderRadius: 12,
+    borderWidth: 1,
+    borderColor: themeColors.outlineVariant,
     paddingHorizontal: 12,
     height: 46,
     gap: 8,

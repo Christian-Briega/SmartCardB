@@ -344,9 +344,18 @@ export const ProfileScreen: React.FC = () => {
           <View style={styles.accessItem}>
             <Text style={styles.accessItemLabel}>VERIFICAÇÃO KYC</Text>
             <View style={styles.accessItemRow}>
-              <MaterialIcons name="verified-user" size={15} color="#00BA88" />
-              <Text style={[styles.accessItemValue, { color: '#00BA88' }]}>
-                {user.kycStatus === 'verified' ? 'Identidade Verificada' : 'Pendente de Documento'}
+              <MaterialIcons
+                name={user.kycStatus === 'verified' ? 'verified-user' : 'schedule'}
+                size={15}
+                color={user.kycStatus === 'verified' ? themeColors.secondary : themeColors.tertiary}
+              />
+              <Text
+                style={[
+                  styles.accessItemValue,
+                  { color: user.kycStatus === 'verified' ? themeColors.secondary : themeColors.tertiary },
+                ]}
+              >
+                {user.kycStatus === 'verified' ? 'Identidade Verificada' : 'Verificação Pendente'}
               </Text>
             </View>
           </View>
@@ -425,7 +434,7 @@ export const ProfileScreen: React.FC = () => {
           </View>
           <View style={styles.menuTextBox}>
             <Text style={styles.menuTitle}>Central de Ajuda ao Passageiro</Text>
-            <Text style={styles.menuSubtitle}>Dúvidas sobre saldo, catraca e SPTrans</Text>
+            <Text style={styles.menuSubtitle}>Dúvidas sobre saldo, catraca e passes</Text>
           </View>
           <MaterialIcons name="chevron-right" size={20} color={themeColors.outline} />
         </TouchableOpacity>
@@ -457,7 +466,7 @@ export const ProfileScreen: React.FC = () => {
         <Text style={styles.logoutBtnText}>Sair da Conta</Text>
       </TouchableOpacity>
 
-      <Text style={styles.versionText}>SmartCard BUS • Versão 2.4.0 (Build 88)</Text>
+      <Text style={styles.versionText}>SmartCard BUS • Versão 1.0.0</Text>
       <View style={{ height: 32 }} />
       </View>
 

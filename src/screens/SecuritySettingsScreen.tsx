@@ -14,7 +14,14 @@ import { Colors, DarkColors, Spacing } from '../theme/colors';
 import { useApp } from '../context/AppContext';
 
 export const SecuritySettingsScreen: React.FC = () => {
-  const { user, updateUser, resetPasswordAsync, goBackScreen, isDarkMode, showNotification } = useApp();
+  const {
+    user,
+    updateUser,
+    verifyCurrentPassword,
+    resetPasswordAsync,
+    isDarkMode,
+    showNotification,
+  } = useApp();
   const themeColors = isDarkMode ? DarkColors : Colors;
   const styles = createStyles(themeColors);
 
@@ -32,7 +39,7 @@ export const SecuritySettingsScreen: React.FC = () => {
     if (newPassword.length < 8 || !/\d/.test(newPassword) || !/[A-Z]/.test(newPassword)) {
       showNotification(
         'Requisitos de Senha',
-        'A nova senha deve ter no mínimo 8 dígitos, 1 número e 1 letra maiúscula.',
+        'A nova senha deve ter no mínimo 8 caracteres, 1 número e 1 letra maiúscula.',
         'error'
       );
       return;
@@ -42,12 +49,33 @@ export const SecuritySettingsScreen: React.FC = () => {
       return;
     }
 
-    const identifier = user.email || user.cpf;
-    if (identifier) {
-      await resetPasswordAsync(identifier, newPassword);
+    const currentValid = await verifyCurrentPassword(currentPassword);
+    if (!currentValid) {
+      showNotification(
+        'Senha Atual Incorreta',
+        'A senha atual informada não confere com a cadastrada na sua conta.',
+        'error'
+      );
+      return;
     }
 
-    showNotification('Senha Atualizada', 'Sua senha foi alterada e sincronizada com o banco de dados.', 'success');
+    const identifier = user.email || user.cpf;
+    if (!identifier) {
+      showNotification('Erro', 'Não foi possível identificar sua conta para alterar a senha.', 'error');
+      return;
+    }
+
+    const updated = await resetPasswordAsync(identifier, newPassword);
+    if (!updated) {
+      showNotification(
+        'Não foi possível atualizar',
+        'Ocorreu uma falha ao atualizar sua senha no servidor. Tente novamente.',
+        'error'
+      );
+      return;
+    }
+
+    showNotification('Senha Atualizada', 'Sua senha foi alterada com criptografia scrypt.', 'success');
     setCurrentPassword('');
     setNewPassword('');
     setConfirmPassword('');
@@ -57,10 +85,10 @@ export const SecuritySettingsScreen: React.FC = () => {
     setTwoFactor(val);
     updateUser({ twoFactorEnabled: val });
     showNotification(
-      'Autenticação em 2 Etapas',
+      'Verificação em 2 Etapas',
       val
-        ? '2FA Ativado! Exigirá confirmação por SMS/WhatsApp em novos logins.'
-        : '2FA Desativado.',
+        ? 'Proteção em 2 etapas ativada nas preferências de segurança da sua conta.'
+        : 'Verificação em 2 etapas desativada.',
       'info'
     );
   };
@@ -72,18 +100,6 @@ export const SecuritySettingsScreen: React.FC = () => {
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.contentFrame}>
-      {/* Top Bar */}
-      <View style={styles.topBar}>
-        <TouchableOpacity
-          style={styles.backBtn}
-          onPress={() => goBackScreen('profile')}
-        >
-          <MaterialIcons name="arrow-back" size={22} color={themeColors.onSurface} />
-        </TouchableOpacity>
-        <Text style={styles.topBarTitle}>Segurança da Conta</Text>
-        <View style={{ width: 36 }} />
-      </View>
-
       {/* Two Factor Auth Box */}
       <View style={styles.card}>
         <View style={styles.cardHeader}>
@@ -97,7 +113,7 @@ export const SecuritySettingsScreen: React.FC = () => {
           <Switch
             value={twoFactor}
             onValueChange={handleToggle2FA}
-            trackColor={{ false: '#cbd5e1', true: themeColors.secondaryContainer }}
+            trackColor={{ false: themeColors.outlineVariant, true: themeColors.secondaryContainer }}
             thumbColor={twoFactor ? themeColors.secondary : '#ffffff'}
           />
         </View>
@@ -142,7 +158,7 @@ export const SecuritySettingsScreen: React.FC = () => {
             value={newPassword}
             onChangeText={setNewPassword}
             onSubmitEditing={handleChangePassword}
-            placeholder="Mínimo 8 dígitos"
+            placeholder="Mínimo 8 caracteres"
             placeholderTextColor={themeColors.outline}
             secureTextEntry={!showPassword}
           />
@@ -284,6 +300,8 @@ const createStyles = (themeColors: typeof Colors) => StyleSheet.create({
     alignItems: 'center',
     backgroundColor: themeColors.surfaceContainerLow,
     borderRadius: 12,
+    borderWidth: 1,
+    borderColor: themeColors.outlineVariant,
     paddingHorizontal: 12,
     height: 46,
   },

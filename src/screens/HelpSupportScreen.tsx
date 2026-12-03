@@ -18,24 +18,24 @@ interface FaqItem {
 const FAQS: FaqItem[] = [
   {
     q: 'Quanto tempo demora para a recarga cair no passe?',
-    a: 'Recargas via Pix Instantâneo e Cartão de Crédito são creditadas em menos de 10 segundos diretamente na catraca e no aplicativo.',
+    a: 'Assim que o pagamento Pix ou Cartão é confirmado via Mercado Pago, o saldo é creditado imediatamente no seu passe digital e registrado no extrato.',
   },
   {
     q: 'Como utilizo o celular para passar na catraca?',
-    a: 'Você pode abrir o botão "CATRACA QR" na tela inicial e apontar para o leitor ótico da catraca, ou aproximar a traseira do smartphone caso seu aparelho tenha NFC ativo.',
+    a: 'Toque no botão "CATRACA" na barra inferior (ou "Catraca QR" no menu lateral) para abrir o QR Code dinâmico do seu passe ativo e confirmar o embarque.',
   },
   {
     q: 'O que fazer se eu perder meu cartão físico?',
-    a: 'Acesse a aba "Passes", selecione o cartão e clique em "Bloquear". Seu saldo fica 100% protegido e pode ser transferido imediatamente para outro passe digital.',
+    a: 'Acesse "Meus Cartões", selecione o passe e toque em "Bloquear". Enquanto bloqueado, novos embarques na catraca e débitos ficam impedidos até o desbloqueio.',
   },
   {
-    q: 'Como funciona o desconto de 50% do Passe Estudante?',
-    a: 'O Passe Estudante concede benefício de meia-tarifa nas linhas metropolitanas e cotas mensais após envio e validação do comprovante escolar.',
+    q: 'Como funciona a meia-tarifa do Passe Escolar e Universitário?',
+    a: 'Passes Escolar e Universitário calculam automaticamente meia-tarifa (R$ 2,20 por viagem) e contam com renovação de comprovante estudantil diretamente na tela de cartões.',
   },
 ];
 
 export const HelpSupportScreen: React.FC = () => {
-  const { goBackScreen, setChatModalOpen, isDarkMode } = useApp();
+  const { setChatModalOpen, isDarkMode } = useApp();
   const themeColors = isDarkMode ? DarkColors : Colors;
   const styles = createStyles(themeColors);
   const [expandedIndex, setExpandedIndex] = useState<number | null>(0);
@@ -47,18 +47,6 @@ export const HelpSupportScreen: React.FC = () => {
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.contentFrame}>
-      {/* Top Bar */}
-      <View style={styles.topBar}>
-        <TouchableOpacity
-          style={styles.backBtn}
-          onPress={() => goBackScreen('profile')}
-        >
-          <MaterialIcons name="arrow-back" size={22} color={themeColors.onSurface} />
-        </TouchableOpacity>
-        <Text style={styles.topBarTitle}>Ajuda & Atendimento</Text>
-        <View style={{ width: 36 }} />
-      </View>
-
       {/* Support Hero Box */}
       <View style={styles.heroCard}>
         <View style={styles.iconCircle}>
@@ -66,7 +54,7 @@ export const HelpSupportScreen: React.FC = () => {
         </View>
         <Text style={styles.heroTitle}>Como podemos te ajudar?</Text>
         <Text style={styles.heroSubtitle}>
-          Tire dúvidas frequentes sobre catracas, saldos e linhas metropolitanas com nosso assistente 24h.
+          Consulte as dúvidas frequentes abaixo ou converse com o Assistente Virtual SmartCard BUS.
         </Text>
 
         <TouchableOpacity
@@ -75,7 +63,7 @@ export const HelpSupportScreen: React.FC = () => {
           activeOpacity={0.85}
         >
           <MaterialIcons name="chat" size={18} color="#ffffff" />
-          <Text style={styles.chatBtnText}>Falar com Suporte (24h)</Text>
+          <Text style={styles.chatBtnText}>Abrir Assistente Virtual</Text>
         </TouchableOpacity>
       </View>
 

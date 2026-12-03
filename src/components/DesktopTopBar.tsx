@@ -4,6 +4,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { Image as ExpoImage } from 'expo-image';
 import { Colors, DarkColors, Spacing } from '../theme/colors';
 import { useApp } from '../context/AppContext';
+import { ThemeToggleButton } from './ThemeToggleButton';
 
 interface DesktopTopBarProps {
   title: string;
@@ -16,8 +17,8 @@ export const DesktopTopBar: React.FC<DesktopTopBarProps> = ({ title }) => {
   const styles = createStyles(themeColors);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
-  const displayName = user.name ? user.name.split(' ')[0] : 'Passageiro';
-  const userRole = user.role === 'admin' ? 'Administrador' : user.role === 'operator' ? 'Fiscal de Catraca' : 'Passageiro Verificado';
+  const isHttps =
+    typeof window !== 'undefined' && window.location?.protocol === 'https:';
 
   return (
     <View style={styles.topBar}>
@@ -28,12 +29,17 @@ export const DesktopTopBar: React.FC<DesktopTopBarProps> = ({ title }) => {
       </View>
 
       <View style={styles.actionsArea}>
-        {/* Security SSL/TLS Badge */}
+        {/* Connection Security Status Badge */}
         <View style={styles.securityBadge}>
           <View style={styles.securityDot} />
-          <MaterialIcons name="lock" size={14} color="#00BA88" />
-          <Text style={styles.securityText}>TLS 1.3 • Conexão Segura</Text>
+          <MaterialIcons name="verified-user" size={14} color={themeColors.secondary} />
+          <Text style={styles.securityText}>
+            {isHttps ? 'HTTPS • Sessão Protegida' : 'Sessão Protegida'}
+          </Text>
         </View>
+
+        {/* Theme Switcher */}
+        <ThemeToggleButton />
 
         {/* Notifications Icon Button */}
         <TouchableOpacity
@@ -51,36 +57,6 @@ export const DesktopTopBar: React.FC<DesktopTopBarProps> = ({ title }) => {
               <Text style={styles.notificationBadgeText}>{unreadCount}</Text>
             </View>
           )}
-        </TouchableOpacity>
-
-        {/* User Profile Pill */}
-        <TouchableOpacity
-          style={styles.userProfilePill}
-          onPress={() => setCurrentScreen('profile')}
-          activeOpacity={0.8}
-          accessibilityLabel="Perfil e Acessos"
-        >
-          {user.avatarUri ? (
-            <ExpoImage
-              source={{ uri: user.avatarUri }}
-              style={styles.avatar}
-              contentFit="cover"
-              cachePolicy="disk"
-            />
-          ) : (
-            <View style={styles.avatarPlaceholder}>
-              <MaterialIcons name="person" size={20} color="#0047FF" />
-            </View>
-          )}
-          <View style={styles.userInfo}>
-            <Text style={styles.userName} numberOfLines={1}>
-              {displayName}
-            </Text>
-            <View style={styles.roleTag}>
-              <MaterialIcons name="verified" size={11} color="#00BA88" />
-              <Text style={styles.roleText}>{userRole}</Text>
-            </View>
-          </View>
         </TouchableOpacity>
       </View>
     </View>
@@ -125,23 +101,21 @@ const createStyles = (themeColors: typeof Colors) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
-      backgroundColor: 'rgba(0, 186, 136, 0.08)',
+      backgroundColor: themeColors.secondaryContainer,
       paddingHorizontal: 10,
       paddingVertical: 5,
       borderRadius: 100,
-      borderWidth: 1,
-      borderColor: 'rgba(0, 186, 136, 0.25)',
     },
     securityDot: {
       width: 6,
       height: 6,
       borderRadius: 3,
-      backgroundColor: '#00BA88',
+      backgroundColor: themeColors.secondary,
     },
     securityText: {
       fontSize: 11,
-      fontWeight: '600',
-      color: '#00BA88',
+      fontWeight: '700',
+      color: themeColors.onSecondaryContainer,
       letterSpacing: 0.2,
     },
     iconButton: {
@@ -168,9 +142,9 @@ const createStyles = (themeColors: typeof Colors) =>
       paddingHorizontal: 4,
     },
     notificationBadgeText: {
-      color: '#ffffff',
+      color: themeColors.onError,
       fontSize: 10,
-      fontWeight: '700',
+      fontWeight: '800',
     },
     userProfilePill: {
       flexDirection: 'row',

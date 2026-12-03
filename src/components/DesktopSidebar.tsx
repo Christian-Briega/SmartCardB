@@ -19,10 +19,9 @@ interface NavMenuItem {
 const MENU_ITEMS: NavMenuItem[] = [
   { key: 'home', label: 'Visão Geral', icon: 'dashboard' },
   { key: 'cards', label: 'Meus Cartões', icon: 'credit-card' },
-  { key: 'recharge', label: 'Recarga Pix', icon: 'add-card', badge: 'Mercado Pago' },
+  { key: 'recharge', label: 'Recarga Pix', icon: 'add-card', badge: 'Pix' },
   { key: 'transfer', label: 'Transferência', icon: 'swap-horiz' },
   { key: 'autoRecharge', label: 'Recarga Automática', icon: 'autorenew' },
-  { key: 'profile', label: 'Minha Conta', icon: 'person-outline' },
   { key: 'settings', label: 'Configurações', icon: 'settings' },
   { key: 'security', label: 'Segurança & Biometria', icon: 'security' },
   { key: 'help', label: 'Ajuda & Suporte', icon: 'support-agent' },
@@ -91,7 +90,7 @@ export const DesktopSidebar: React.FC = () => {
                 <MaterialIcons
                   name={item.icon}
                   size={20}
-                  color={isActive ? '#0047FF' : themeColors.onSurfaceVariant}
+                  color={isActive ? themeColors.primary : themeColors.onSurfaceVariant}
                 />
               </View>
               <Text style={[styles.menuText, isActive && styles.menuTextActive]}>
@@ -110,7 +109,7 @@ export const DesktopSidebar: React.FC = () => {
       {/* User Footer Profile */}
       <View style={styles.footer}>
         <TouchableOpacity
-          style={styles.userRow}
+          style={[styles.userRow, currentScreen === 'profile' && styles.menuItemActive]}
           activeOpacity={0.8}
           onPress={() => setCurrentScreen('profile')}
         >
@@ -126,9 +125,10 @@ export const DesktopSidebar: React.FC = () => {
               {user.name || 'Passageiro'}
             </Text>
             <Text style={styles.userCpf} numberOfLines={1}>
-              {user.cpf ? `CPF: ${user.cpf}` : 'Sessão Segura'}
+              {user.cpf ? `CPF: ${user.cpf}` : 'Minha Conta'}
             </Text>
           </View>
+          <MaterialIcons name="chevron-right" size={18} color={themeColors.outline} />
         </TouchableOpacity>
       </View>
     </View>
@@ -231,7 +231,7 @@ const createStyles = (themeColors: typeof Colors) =>
       justifyContent: 'center',
     },
     menuIconBoxActive: {
-      backgroundColor: 'rgba(0, 71, 255, 0.12)',
+      backgroundColor: themeColors.primaryFixed,
     },
     menuText: {
       fontSize: 13,

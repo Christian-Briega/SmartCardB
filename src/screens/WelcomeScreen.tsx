@@ -5,6 +5,7 @@ import { useApp } from '../context/AppContext';
 import { Colors, DarkColors } from '../theme/colors';
 import { SmartCardLogo } from '../components/SmartCardLogo';
 import { InteractiveButton } from '../components/InteractiveButton';
+import { ThemeToggleButton } from '../components/ThemeToggleButton';
 
 const firstSteps = [
   {
@@ -33,7 +34,7 @@ const mobilityFeatures = [
   {
     icon: 'autorenew' as const,
     title: 'Recarga Automática',
-    description: 'Programe recargas por data fixa ou por saldo mínimo.',
+    description: 'Programe recargas automáticas quando o saldo atingir o mínimo escolhido.',
   },
   {
     icon: 'swap-horiz' as const,
@@ -56,6 +57,11 @@ export const WelcomeScreen: React.FC = () => {
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.page}>
+        {/* Top Theme Switch */}
+        <View style={styles.topUtilityRow}>
+          <ThemeToggleButton />
+        </View>
+
         {/* Brand Logo (Original Logo) */}
         <View style={styles.brandWrapper}>
           <SmartCardLogo size="large" isDarkMode={isDarkMode} />
@@ -77,7 +83,7 @@ export const WelcomeScreen: React.FC = () => {
             {firstSteps.map((step, index) => (
               <View key={step.title} style={styles.stepRow}>
                 <View style={styles.stepIcon}>
-                  <MaterialIcons name={step.icon} size={22} color="#0044CC" />
+                  <MaterialIcons name={step.icon} size={22} color={themeColors.primary} />
                 </View>
                 <View style={styles.stepCopy}>
                   <Text style={styles.stepTitle}>
@@ -101,7 +107,7 @@ export const WelcomeScreen: React.FC = () => {
             {mobilityFeatures.map((feature) => (
               <View key={feature.title} style={styles.featureCard}>
                 <View style={styles.featureIcon}>
-                  <MaterialIcons name={feature.icon} size={22} color="#0044CC" />
+                  <MaterialIcons name={feature.icon} size={22} color={themeColors.primary} />
                 </View>
                 <View style={styles.featureCopy}>
                   <Text style={styles.featureTitle}>{feature.title}</Text>
@@ -155,6 +161,11 @@ const createStyles = (themeColors: typeof Colors, isCompactMobile: boolean) =>
       width: '100%',
       maxWidth: 640,
       alignSelf: 'center',
+    },
+    topUtilityRow: {
+      flexDirection: 'row',
+      justifyContent: 'flex-end',
+      marginBottom: 4,
     },
     brandWrapper: {
       alignItems: 'center',
@@ -233,7 +244,7 @@ const createStyles = (themeColors: typeof Colors, isCompactMobile: boolean) =>
       fontWeight: '700',
     },
     stepNumber: {
-      color: '#0044CC',
+      color: themeColors.primary,
       fontWeight: '800',
     },
     stepDescription: {
@@ -313,7 +324,7 @@ const createStyles = (themeColors: typeof Colors, isCompactMobile: boolean) =>
       width: '100%',
       minHeight: 50,
       borderRadius: 14,
-      backgroundColor: '#0044CC',
+      backgroundColor: themeColors.primaryContainer,
       justifyContent: 'center',
       paddingHorizontal: 16,
     },
@@ -333,10 +344,10 @@ const createStyles = (themeColors: typeof Colors, isCompactMobile: boolean) =>
       width: '100%',
       minHeight: 50,
       borderRadius: 14,
-      backgroundColor: '#FFFFFF',
+      backgroundColor: themeColors.surfaceContainerLowest,
       justifyContent: 'center',
       borderWidth: 1.5,
-      borderColor: '#0044CC',
+      borderColor: themeColors.primary,
       paddingHorizontal: 16,
     },
     secondaryButtonContent: {
@@ -345,7 +356,7 @@ const createStyles = (themeColors: typeof Colors, isCompactMobile: boolean) =>
       width: '100%',
     },
     secondaryButtonText: {
-      color: '#0044CC',
+      color: themeColors.primary,
       fontSize: 14,
       fontWeight: '700',
     },

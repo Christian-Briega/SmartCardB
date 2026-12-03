@@ -16,6 +16,7 @@ import { Colors, DarkColors, Spacing } from '../theme/colors';
 import { useApp } from '../context/AppContext';
 import { InteractiveButton } from '../components/InteractiveButton';
 import { HomeCardSkeleton } from '../components/SkeletonLoader';
+import { isFreePass } from '../utils/passTypes';
 
 export const HomeScreen: React.FC = () => {
   const {
@@ -29,6 +30,7 @@ export const HomeScreen: React.FC = () => {
     setQrModalOpen,
     setStatementModalOpen,
     setNetworkModalOpen,
+    refreshUserState,
     isDarkMode,
   } = useApp();
 
@@ -40,11 +42,13 @@ export const HomeScreen: React.FC = () => {
 
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  const handleRefresh = () => {
+  const handleRefresh = async () => {
     setIsRefreshing(true);
-    setTimeout(() => {
-      setIsRefreshing(false);
-    }, 800);
+    try {
+      await refreshUserState();
+    } finally {
+      setTimeout(() => setIsRefreshing(false), 350);
+    }
   };
 
   const greetingName = user.name ? user.name.split(' ')[0] : 'Passageiro';
@@ -58,8 +62,10 @@ export const HomeScreen: React.FC = () => {
           <View style={styles.greetingRow}>
             <Text style={styles.greetingText}>Olá, {greetingName}</Text>
             <View style={styles.verifiedChip}>
-              <MaterialIcons name="verified" size={14} color="#00BA88" />
-              <Text style={styles.verifiedText}>CONTA ATIVA</Text>
+              <MaterialIcons name="verified" size={14} color={themeColors.secondary} />
+              <Text style={styles.verifiedText}>
+                {user.kycStatus === 'pending' ? 'EM ANÁLISE' : 'CONTA ATIVA'}
+              </Text>
             </View>
           </View>
           <View style={styles.locationRow}>
@@ -104,9 +110,23 @@ export const HomeScreen: React.FC = () => {
                     </View>
                   </View>
 
-                  <View style={styles.nfcTag}>
-                    <MaterialIcons name="contactless" size={14} color="#FFFFFF" />
-                    <Text style={[styles.nfcTagText, { color: '#FFFFFF' }]}>NFC ATIVO</Text>
+                  <View
+                    style={[
+                      styles.nfcTag,
+                      selectedCard.isBlocked && {
+                        backgroundColor: 'rgba(239, 68, 68, 0.35)',
+                        borderColor: 'rgba(254, 202, 202, 0.7)',
+                      },
+                    ]}
+                  >
+                    <MaterialIcons
+                      name={selectedCard.isBlocked ? 'lock' : 'qr-code-2'}
+                      size={14}
+                      color="#FFFFFF"
+                    />
+                    <Text style={[styles.nfcTagText, { color: '#FFFFFF' }]}>
+                      {selectedCard.isBlocked ? 'BLOQUEADO' : 'QR ATIVO'}
+                    </Text>
                   </View>
                 </View>
 
@@ -118,29 +138,46 @@ export const HomeScreen: React.FC = () => {
                       R$ {selectedCard.balance.toFixed(2).replace('.', ',')}
                     </Text>
                     <View style={styles.ridesBadge}>
-                      <Text style={styles.ridesBadgeText}>~{selectedCard.ridesCount} viagens</Text>
+                      <Text style={styles.ridesBadgeText}>
+                        {isFreePass(selectedCard.type)
+                          ? 'Tarifa Isenta'
+                          : `~${selectedCard.ridesCount} viagens`}
+                      </Text>
                     </View>
                   </View>
                 </View>
 
-                {/* Card Footer with Catraca QR Button */}
+                {/* Card Footer */}
                 <View style={styles.cardBottomRow}>
                   <View>
                     <Text style={styles.cardNumberLabel}>IDENTIFICADOR</Text>
                     <Text style={styles.cardNumberValue}>
-                      {selectedCard.number ? `•••• ${selectedCard.number}` : '•••• 8839'}
+                      {selectedCard.number ? `•••• ${selectedCard.number}` : 'Passe Digital'}
                     </Text>
                   </View>
-                  <InteractiveButton
-                    style={styles.qrButton}
-                    onPress={() => setQrModalOpen(true)}
-                    accessibilityLabel="Abrir QR Code da Catraca"
-                  >
-                    <View style={styles.qrButtonContent}>
-                      <MaterialIcons name="qr-code-scanner" size={17} color="#0047FF" />
-                      <Text style={styles.qrButtonText}>CATRACA QR</Text>
-                    </View>
-                  </InteractiveButton>
+                  {selectedCard.isBlocked ? (
+                    <InteractiveButton
+                      style={styles.qrButton}
+                      onPress={() => setCurrentScreen('cards')}
+                      accessibilityLabel="Gerenciar passe bloqueado"
+                    >
+                      <View style={styles.qrButtonContent}>
+                        <MaterialIcons name="lock-open" size={16} color="#ba1a1a" />
+                        <Text style={[styles.qrButtonText, { color: '#ba1a1a' }]}>DESBLOQUEAR</Text>
+                      </View>
+                    </InteractiveButton>
+                  ) : (
+                    <InteractiveButton
+                      style={styles.qrButton}
+                      onPress={() => setCurrentScreen('cards')}
+                      accessibilityLabel="Gerenciar meus passes"
+                    >
+                      <View style={styles.qrButtonContent}>
+                        <MaterialIcons name="credit-card" size={16} color="#003ec8" />
+                        <Text style={styles.qrButtonText}>GERENCIAR</Text>
+                      </View>
+                    </InteractiveButton>
+                  )}
                 </View>
               </BlurView>
             </LinearGradient>
@@ -178,7 +215,7 @@ export const HomeScreen: React.FC = () => {
             <View style={styles.actionTopPill}>
               <Text style={styles.actionTopPillText}>Pix</Text>
             </View>
-            <View style={[styles.actionIconBox, { backgroundColor: '#0047FF' }]}>
+            <View style={[styles.actionIconBox, { backgroundColor: themeColors.primaryContainer }]}>
               <MaterialIcons name="add-card" size={22} color="#ffffff" />
             </View>
             <Text style={styles.actionLabel}>Recarregar</Text>
@@ -275,7 +312,23 @@ export const HomeScreen: React.FC = () => {
               <View key={line.id} style={styles.linePill}>
                 <View style={[styles.lineDot, { backgroundColor: line.color }]} />
                 <Text style={styles.linePillText}>{line.code}</Text>
-                <MaterialIcons name="check-circle" size={13} color="#00BA88" />
+                <MaterialIcons
+                  name={
+                    line.status === 'normal'
+                      ? 'check-circle'
+                      : line.status === 'velocidade_reduzida'
+                        ? 'warning'
+                        : 'cancel'
+                  }
+                  size={13}
+                  color={
+                    line.status === 'normal'
+                      ? themeColors.secondary
+                      : line.status === 'velocidade_reduzida'
+                        ? themeColors.tertiary
+                        : themeColors.error
+                  }
+                />
               </View>
             ))
           )}
@@ -297,15 +350,15 @@ export const HomeScreen: React.FC = () => {
             <View
               style={[
                 styles.featureIcon,
-                { backgroundColor: 'rgba(0, 71, 255, 0.1)' },
+                { backgroundColor: themeColors.primaryFixed },
               ]}
             >
-              <MaterialIcons name="account-balance-wallet" size={20} color="#0047FF" />
+              <MaterialIcons name="account-balance-wallet" size={20} color={themeColors.onPrimaryFixedVariant} />
             </View>
             <View style={styles.featureText}>
               <Text style={styles.featureTitle}>Empréstimo de Saldo</Text>
               <Text style={styles.featureDescription}>
-                Crédito emergencial de até R$ 50 para você não ficar a pé.
+                Crédito emergencial de R$ 10 a R$ 50 para você não ficar a pé.
               </Text>
             </View>
           </TouchableOpacity>
@@ -318,15 +371,15 @@ export const HomeScreen: React.FC = () => {
             <View
               style={[
                 styles.featureIcon,
-                { backgroundColor: 'rgba(0, 186, 136, 0.1)' },
+                { backgroundColor: themeColors.secondaryContainer },
               ]}
             >
-              <MaterialIcons name="family-restroom" size={20} color="#00BA88" />
+              <MaterialIcons name="family-restroom" size={20} color={themeColors.onSecondaryContainer} />
             </View>
             <View style={styles.featureText}>
               <Text style={styles.featureTitle}>Plano Família</Text>
               <Text style={styles.featureDescription}>
-                Conecte até 5 dependentes e compartilhe saldo em tempo real.
+                Cadastre até 4 dependentes vinculados à sua conta familiar.
               </Text>
             </View>
           </TouchableOpacity>
@@ -339,15 +392,15 @@ export const HomeScreen: React.FC = () => {
             <View
               style={[
                 styles.featureIcon,
-                { backgroundColor: 'rgba(245, 158, 11, 0.1)' },
+                { backgroundColor: themeColors.tertiaryFixed },
               ]}
             >
-              <MaterialIcons name="savings" size={20} color="#F59E0B" />
+              <MaterialIcons name="savings" size={20} color={themeColors.onTertiaryFixedVariant} />
             </View>
             <View style={styles.featureText}>
-              <Text style={styles.featureTitle}>Reserva Programada</Text>
+              <Text style={styles.featureTitle}>Reserva de Crédito</Text>
               <Text style={styles.featureDescription}>
-                Agende créditos mensais com desconto tarifário garantido.
+                Solicite reserva de R$ 10 a R$ 50 com crédito imediato no passe.
               </Text>
             </View>
           </TouchableOpacity>
@@ -392,7 +445,11 @@ export const HomeScreen: React.FC = () => {
                           : 'swap-horiz'
                     }
                     size={18}
-                    color={isPositive ? '#00BA88' : '#0047FF'}
+                    color={
+                      isPositive
+                        ? themeColors.onSecondaryContainer
+                        : themeColors.onPrimaryFixedVariant
+                    }
                   />
                 </View>
 
@@ -408,10 +465,12 @@ export const HomeScreen: React.FC = () => {
                       isPositive ? styles.recentAmtPositive : styles.recentAmtNegative,
                     ]}
                   >
-                    {isPositive ? '+' : ''}R${' '}
+                    {tx.amount > 0 ? '+' : tx.amount < 0 ? '-' : ''}R${' '}
                     {Math.abs(tx.amount).toFixed(2).replace('.', ',')}
                   </Text>
-                  <Text style={styles.recentTime}>{tx.date}</Text>
+                  <Text style={styles.recentTime}>
+                    {tx.date} {tx.time ? `• ${tx.time}` : ''}
+                  </Text>
                 </View>
               </TouchableOpacity>
             );
@@ -698,7 +757,7 @@ const createStyles = (themeColors: typeof Colors, isDesktop: boolean) =>
     qrButtonText: {
       fontSize: 11,
       fontWeight: '800',
-      color: '#0047FF',
+      color: '#003ec8',
       letterSpacing: 0.5,
     },
     emptyPassCard: {
@@ -723,7 +782,7 @@ const createStyles = (themeColors: typeof Colors, isDesktop: boolean) =>
       lineHeight: 19,
     },
     emptyPassButton: {
-      backgroundColor: '#0047FF',
+      backgroundColor: themeColors.primaryContainer,
       paddingHorizontal: 20,
       paddingVertical: 11,
       borderRadius: 12,
@@ -756,13 +815,13 @@ const createStyles = (themeColors: typeof Colors, isDesktop: boolean) =>
     actionTopPill: {
       position: 'absolute',
       top: -6,
-      backgroundColor: '#00BA88',
+      backgroundColor: themeColors.secondary,
       paddingHorizontal: 7,
       paddingVertical: 1,
       borderRadius: 6,
     },
     actionTopPillText: {
-      color: '#FFFFFF',
+      color: themeColors.onSecondary,
       fontSize: 8,
       fontWeight: '800',
       textTransform: 'uppercase',
@@ -774,7 +833,7 @@ const createStyles = (themeColors: typeof Colors, isDesktop: boolean) =>
       width: 7,
       height: 7,
       borderRadius: 4,
-      backgroundColor: '#00BA88',
+      backgroundColor: themeColors.secondary,
     },
     actionIconBox: {
       width: 44,
@@ -812,7 +871,7 @@ const createStyles = (themeColors: typeof Colors, isDesktop: boolean) =>
       width: 8,
       height: 8,
       borderRadius: 4,
-      backgroundColor: '#00BA88',
+      backgroundColor: themeColors.secondary,
     },
     transitTitle: {
       fontSize: 13,
@@ -821,8 +880,8 @@ const createStyles = (themeColors: typeof Colors, isDesktop: boolean) =>
     },
     transitReportLink: {
       fontSize: 12,
-      fontWeight: '600',
-      color: '#0047FF',
+      fontWeight: '700',
+      color: themeColors.primary,
     },
     linesPillsScroll: {
       flexDirection: 'row',
@@ -911,8 +970,8 @@ const createStyles = (themeColors: typeof Colors, isDesktop: boolean) =>
     },
     seeAllText: {
       fontSize: 12,
-      fontWeight: '600',
-      color: '#0047FF',
+      fontWeight: '700',
+      color: themeColors.primary,
     },
     recentList: {
       backgroundColor: themeColors.surfaceContainerLowest,
@@ -944,10 +1003,10 @@ const createStyles = (themeColors: typeof Colors, isDesktop: boolean) =>
       marginRight: 12,
     },
     recentPositive: {
-      backgroundColor: 'rgba(0, 186, 136, 0.1)',
+      backgroundColor: themeColors.secondaryContainer,
     },
     recentNegative: {
-      backgroundColor: 'rgba(0, 71, 255, 0.08)',
+      backgroundColor: themeColors.primaryFixed,
     },
     recentInfo: {
       flex: 1,
@@ -970,7 +1029,7 @@ const createStyles = (themeColors: typeof Colors, isDesktop: boolean) =>
       fontWeight: '800',
     },
     recentAmtPositive: {
-      color: '#00BA88',
+      color: themeColors.secondary,
     },
     recentAmtNegative: {
       color: themeColors.onSurface,

@@ -6,6 +6,7 @@ import {
   Modal,
   TouchableOpacity,
   TextInput,
+  ScrollView,
   useWindowDimensions,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -44,8 +45,9 @@ export const NewCardModal: React.FC = () => {
       showNotification('Escolha o tipo de passe', 'Selecione o tipo de bilhete que deseja vincular.', 'error');
       return;
     }
-    if (!cardNumber.trim() || cardNumber.length < 4) {
-      showNotification('Atenção', 'Digite os 4 últimos dígitos do cartão ou número completo.', 'error');
+    const digitsOnly = cardNumber.replace(/\D/g, '');
+    if (digitsOnly.length < 4) {
+      showNotification('Atenção', 'Digite pelo menos os 4 últimos dígitos do cartão.', 'error');
       return;
     }
 
@@ -55,8 +57,8 @@ export const NewCardModal: React.FC = () => {
       title: nickname.trim() || option.title,
       type: cardType,
       tag: option.tag,
-      number: cardNumber.slice(-4),
-      holder: user.name.toUpperCase(),
+      number: digitsOnly.slice(-4),
+      holder: (user.name || 'PASSAGEIRO').toUpperCase(),
       colors: option.colors,
     });
 
@@ -77,6 +79,7 @@ export const NewCardModal: React.FC = () => {
       <View style={styles.overlay}>
         <View style={styles.sheet}>
           <View style={styles.handle} />
+          <ScrollView showsVerticalScrollIndicator={false}>
 
           <View style={styles.header}>
             <View>
@@ -152,6 +155,7 @@ export const NewCardModal: React.FC = () => {
             <MaterialIcons name="add-link" size={22} color="#ffffff" />
             <Text style={styles.submitBtnText}>Vincular à Carteira</Text>
           </TouchableOpacity>
+          </ScrollView>
         </View>
       </View>
     </Modal>
@@ -170,6 +174,7 @@ const createStyles = (themeColors: typeof Colors, isWideScreen: boolean) => Styl
   sheet: {
     width: '100%',
     maxWidth: isWideScreen ? 560 : undefined,
+    maxHeight: '90%',
     backgroundColor: themeColors.surfaceContainerLowest,
     borderRadius: isWideScreen ? 28 : 0,
     borderTopLeftRadius: 28,
@@ -256,6 +261,8 @@ const createStyles = (themeColors: typeof Colors, isWideScreen: boolean) => Styl
     alignItems: 'center',
     backgroundColor: themeColors.surfaceContainerLow,
     borderRadius: 12,
+    borderWidth: 1,
+    borderColor: themeColors.outlineVariant,
     paddingHorizontal: 12,
     height: 48,
     gap: 10,

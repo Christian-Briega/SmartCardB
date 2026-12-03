@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -18,6 +18,7 @@ import { mercadoPagoService, MercadoPagoPixResponse } from '../services/mercadoP
 interface MercadoPagoPixModalProps {
   visible: boolean;
   orderData: MercadoPagoPixResponse | null;
+  cardId?: string;
   cardTitle: string;
   operationLabel?: string;
   onClose: () => void;
@@ -29,6 +30,7 @@ interface MercadoPagoPixModalProps {
 export const MercadoPagoPixModal: React.FC<MercadoPagoPixModalProps> = ({
   visible,
   orderData,
+  cardId,
   cardTitle,
   operationLabel = 'VALOR DA RECARGA',
   onClose,
@@ -42,24 +44,32 @@ export const MercadoPagoPixModal: React.FC<MercadoPagoPixModalProps> = ({
   const [secondsLeft, setSecondsLeft] = useState(900); // 15 minutos
   const [copied, setCopied] = useState(false);
   const [isSimulating, setIsSimulating] = useState(false);
+  const hasApprovedRef = useRef(false);
+  const simulateTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (!visible || !orderData) {
       setSecondsLeft(900);
       setCopied(false);
+      setIsSimulating(false);
+      hasApprovedRef.current = false;
       return;
     }
+
+    hasApprovedRef.current = false;
 
     const timer = setInterval(() => {
       setSecondsLeft((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1000);
 
     const statusPoll = setInterval(async () => {
+      if (hasApprovedRef.current) return;
       const status = await mercadoPagoService.checkPaymentStatus(
         orderData.paymentId,
         orderData.orderId
       );
-      if (status === 'approved') {
+      if (status === 'approved' && !hasApprovedRef.current) {
+        hasApprovedRef.current = true;
         clearInterval(statusPoll);
         onPaymentApproved(orderData.amount, orderData.paymentId);
       }
@@ -68,45 +78,56 @@ export const MercadoPagoPixModal: React.FC<MercadoPagoPixModalProps> = ({
     return () => {
       clearInterval(timer);
       clearInterval(statusPoll);
+      if (simulateTimeoutRef.current) {
+        clearTimeout(simulateTimeoutRef.current);
+        simulateTimeoutRef.current = null;
+      }
     };
   }, [visible, orderData]);
 
   if (!visible || !orderData) return null;
 
+  const isExpired = secondsLeft === 0;
   const minutes = Math.floor(secondsLeft / 60);
   const seconds = secondsLeft % 60;
   const timeFormatted = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 
   const handleCopyCode = async () => {
+    if (isExpired) return;
     try {
-      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(orderData.pixCopiaECola);
+        setCopied(true);
+        showNotification('Código Copiado!', 'Cole no aplicativo do seu banco para pagar.', 'success');
+        setTimeout(() => setCopied(false), 3000);
+        return;
       }
-      setCopied(true);
-      showNotification('Código Copiado!', 'Cole no aplicativo do seu banco para pagar.', 'success');
-      setTimeout(() => setCopied(false), 3000);
+      showNotification('Copie manualmente', 'Selecione e copie o código Pix exibido no campo.', 'info');
     } catch {
-      setCopied(true);
-      showNotification('Código Pix Selecionado', 'Copie o código do campo de texto.', 'info');
+      showNotification('Copie manualmente', 'Selecione e copie o código Pix exibido no campo.', 'info');
     }
   };
 
   const handleSimulatePayment = async () => {
+    if (isExpired || isSimulating || hasApprovedRef.current) return;
     setIsSimulating(true);
-    setTimeout(async () => {
+    simulateTimeoutRef.current = setTimeout(async () => {
       try {
+        if (hasApprovedRef.current) return;
+        hasApprovedRef.current = true;
         await mercadoPagoService.simulatePixApproval(
           orderData.orderId,
-          orderData.orderId,
+          cardId || orderData.orderId,
           orderData.amount
         );
         setIsSimulating(false);
         onPaymentApproved(orderData.amount, orderData.paymentId);
-      } catch (err) {
+      } catch {
+        hasApprovedRef.current = false;
         setIsSimulating(false);
-        showNotification('Erro na Simulação', 'Não foi possível aprovar o teste.', 'error');
+        showNotification('Erro na Confirmação', 'Não foi possível confirmar o pagamento Pix.', 'error');
       }
-    }, 1200);
+    }, 800);
   };
 
   return (
@@ -173,7 +194,15 @@ export const MercadoPagoPixModal: React.FC<MercadoPagoPixModalProps> = ({
             <View style={styles.timerRow}>
               <MaterialIcons name="timer" size={16} color={secondsLeft < 120 ? '#EF4444' : '#009EE3'} />
               <Text style={styles.timerText}>
-                Expira em: <Text style={styles.timerBold}>{timeFormatted}</Text>
+                {isExpired ? (
+                  <Text style={[styles.timerBold, { color: '#EF4444' }]}>
+                    Pix expirado — gere uma nova cobrança
+                  </Text>
+                ) : (
+                  <>
+                    Expira em: <Text style={styles.timerBold}>{timeFormatted}</Text>
+                  </>
+                )}
               </Text>
             </View>
           </View>
@@ -210,17 +239,19 @@ export const MercadoPagoPixModal: React.FC<MercadoPagoPixModalProps> = ({
           {/* Sandbox Test Button & Close */}
           <View style={styles.actionsRow}>
             <InteractiveButton
-              style={styles.simulateBtn}
+              style={[styles.simulateBtn, (isSimulating || isExpired) && { opacity: 0.5 }]}
               onPress={handleSimulatePayment}
-              disabled={isSimulating}
+              disabled={isSimulating || isExpired}
             >
               <View style={styles.simulateBtnContent}>
                 {isSimulating ? (
-                  <ActivityIndicator size="small" color="#ffffff" />
+                  <ActivityIndicator size="small" color="#06281E" />
                 ) : (
                   <>
-                    <MaterialIcons name="verified" size={18} color="#ffffff" />
-                    <Text style={styles.simulateBtnText}>Simular Aprovação Pix</Text>
+                    <MaterialIcons name="verified" size={18} color="#06281E" />
+                    <Text style={styles.simulateBtnText}>
+                      {isExpired ? 'Cobrança Expirada' : 'Confirmar Pagamento Pix (Sandbox)'}
+                    </Text>
                   </>
                 )}
               </View>

@@ -108,8 +108,21 @@ export const TransferScreen: React.FC = () => {
       showNotification('Passe de destino', 'Selecione o passe que receberá o saldo.', 'error');
       return;
     }
-    if (parsedAmount <= 0) {
-      showNotification('Valor inválido', 'Informe um valor para transferir.', 'error');
+    if (parsedAmount < 1 || parsedAmount > 5000) {
+      showNotification(
+        'Valor inválido',
+        'Informe um valor entre R$ 1,00 e R$ 5.000,00 para transferir.',
+        'error'
+      );
+      return;
+    }
+
+    if (!isPaidViaMercadoPago && sourceCard?.isBlocked) {
+      showNotification(
+        'Passe Bloqueado',
+        'Desbloqueie o passe de origem antes de transferir seu saldo.',
+        'error'
+      );
       return;
     }
 
@@ -142,7 +155,7 @@ export const TransferScreen: React.FC = () => {
       }
       const phoneDigits = recipientInput.replace(/\D/g, '');
       if (recipientType === 'phone' && (phoneDigits.length < 10 || phoneDigits.length > 11)) {
-        showNotification('Telefone inválido', 'Informe um telefone válido com DDD: (XX)XXXXX-XXXX.', 'error');
+        showNotification('Telefone inválido', 'Informe um telefone válido com DDD: (XX) XXXXX-XXXX.', 'error');
         return;
       }
     }
@@ -166,7 +179,7 @@ export const TransferScreen: React.FC = () => {
           payer: {
             email: user.email || 'passageiro@smartcardbus.com.br',
             firstName: user.name ? user.name.split(' ')[0] : 'Passageiro',
-            cpf: user.cpf || '12345678909',
+            cpf: user.cpf || '',
           },
         });
         setPixOrderData(order);
@@ -230,7 +243,7 @@ export const TransferScreen: React.FC = () => {
         'pt-BR',
         { hour: '2-digit', minute: '2-digit' }
       )}`,
-      txId: `#VP-TRF-${Math.floor(100000 + Math.random() * 900000)}`,
+      txId: `#SCB-TRF-${Math.floor(100000 + Math.random() * 900000)}`,
     });
   };
 
@@ -261,13 +274,12 @@ export const TransferScreen: React.FC = () => {
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.contentFrame}>
-      {/* Contextual Header */}
+      {/* Contextual Info */}
       <View style={styles.headerSection}>
         <View style={styles.tagBadge}>
           <MaterialIcons name="bolt" size={14} color={themeColors.onSecondaryContainer} />
           <Text style={styles.tagText}>INSTANTÂNEO & SEM TAXAS</Text>
         </View>
-        <Text style={styles.pageTitle}>Transferir Saldo</Text>
         <Text style={styles.pageDesc}>
           Mova saldo entre seus próprios passes ou envie passagens para outro passageiro com segurança.
         </Text>
@@ -312,59 +324,63 @@ export const TransferScreen: React.FC = () => {
 
       {/* Flow Visualizer Box */}
       <View style={styles.flowContainer}>
-        {/* Source Card */}
-        <View style={styles.flowCard}>
-          <View style={styles.flowCardTop}>
-            <View style={styles.flowCardLabelRow}>
-              <View style={styles.flowDot} />
-              <Text style={styles.flowCardLabel}>ORIGEM (DE ONDE SAI)</Text>
+        {/* Source Card (exibido apenas quando origem do pagamento for Saldo do Passe) */}
+        {!isPaidViaMercadoPago && (
+          <>
+            <View style={styles.flowCard}>
+              <View style={styles.flowCardTop}>
+                <View style={styles.flowCardLabelRow}>
+                  <View style={styles.flowDot} />
+                  <Text style={styles.flowCardLabel}>ORIGEM (DE ONDE SAI)</Text>
+                </View>
+              </View>
+
+              <Text style={styles.selectionHint}>Selecione um passe de origem</Text>
+              <View style={styles.targetSelfList}>
+                {cards.map((card) => (
+                  <TouchableOpacity
+                    key={card.id}
+                    style={[
+                      styles.targetCardBtn,
+                      sourceCardId === card.id && styles.targetCardBtnSelected,
+                    ]}
+                    onPress={() => {
+                      setSourceCardId(card.id);
+                      setTargetCardId(null);
+                    }}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: sourceCardId === card.id }}
+                  >
+                    <View style={styles.cardSelectLeft}>
+                      <View style={[styles.cardIconBox, { backgroundColor: themeColors.primaryContainer }]}>
+                        <MaterialIcons name="directions-bus" size={20} color="#ffffff" />
+                      </View>
+                      <View>
+                        <Text style={styles.cardSelectTitle}>{card.title}</Text>
+                        <Text style={styles.cardSelectSub}>
+                          {card.number ? `Final •••• ${card.number}` : 'Passe Digital'}
+                        </Text>
+                      </View>
+                    </View>
+                    <View style={{ alignItems: 'flex-end' }}>
+                      <Text style={styles.availLabel}>Disponível</Text>
+                      <Text style={styles.availValue}>
+                        R$ {card.balance.toFixed(2).replace('.', ',')}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                ))}
+              </View>
             </View>
-          </View>
 
-          <Text style={styles.selectionHint}>Selecione um passe de origem</Text>
-          <View style={styles.targetSelfList}>
-            {cards.map((card) => (
-              <TouchableOpacity
-                key={card.id}
-                style={[
-                  styles.targetCardBtn,
-                  sourceCardId === card.id && styles.targetCardBtnSelected,
-                ]}
-                onPress={() => {
-                  setSourceCardId(card.id);
-                  setTargetCardId(null);
-                }}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: sourceCardId === card.id }}
-              >
-                <View style={styles.cardSelectLeft}>
-                  <View style={[styles.cardIconBox, { backgroundColor: themeColors.primary }]}>
-                    <MaterialIcons name="directions-bus" size={20} color="#ffffff" />
-                  </View>
-                  <View>
-                    <Text style={styles.cardSelectTitle}>{card.title}</Text>
-                    <Text style={styles.cardSelectSub}>
-                      {card.number ? `Final •••• ${card.number}` : 'Número pendente'}
-                    </Text>
-                  </View>
-                </View>
-                <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={styles.availLabel}>Disponível</Text>
-                  <Text style={styles.availValue}>
-                    R$ {card.balance.toFixed(2).replace('.', ',')}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>
-
-        {/* Transfer Swap Arrow */}
-        <View style={styles.swapArrowContainer}>
-          <View style={styles.swapArrowCircle}>
-            <MaterialIcons name="arrow-downward" size={20} color={themeColors.primary} />
-          </View>
-        </View>
+            {/* Transfer Swap Arrow */}
+            <View style={styles.swapArrowContainer}>
+              <View style={styles.swapArrowCircle}>
+                <MaterialIcons name="arrow-downward" size={20} color={themeColors.primary} />
+              </View>
+            </View>
+          </>
+        )}
 
         {/* Destination Target */}
         <View style={styles.flowCard}>
@@ -463,10 +479,10 @@ export const TransferScreen: React.FC = () => {
                 />
                 <TextInput
                   style={[styles.input, { outlineStyle: 'none' } as any]}
-                  placeholder={recipientType === 'cpf' ? '000.000.000-00' : '(XX)XXXXX-XXXX'}
+                  placeholder={recipientType === 'cpf' ? '000.000.000-00' : '(XX) XXXXX-XXXX'}
                   placeholderTextColor={themeColors.outline}
                   keyboardType={recipientType === 'cpf' ? 'numeric' : 'phone-pad'}
-                  maxLength={14}
+                  maxLength={recipientType === 'cpf' ? 14 : 15}
                   value={recipientInput}
                   onChangeText={(val) =>
                     setRecipientInput(
@@ -511,9 +527,11 @@ export const TransferScreen: React.FC = () => {
           <TouchableOpacity style={styles.quickAddChip} onPress={() => handleQuickAdd(30)}>
             <Text style={styles.quickAddChipText}>+ R$ 30</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.quickAddChip} onPress={handleAllBalance}>
-            <Text style={styles.quickAddChipText}>Tudo</Text>
-          </TouchableOpacity>
+          {!isPaidViaMercadoPago && (
+            <TouchableOpacity style={styles.quickAddChip} onPress={handleAllBalance}>
+              <Text style={styles.quickAddChipText}>Tudo</Text>
+            </TouchableOpacity>
+          )}
         </View>
       </View>
 
@@ -760,12 +778,9 @@ const createStyles = (themeColors: typeof Colors) => StyleSheet.create({
     borderRadius: 12,
   },
   segmentBtnActive: {
-    backgroundColor: themeColors.surfaceContainerLowest,
-    shadowColor: themeColors.onSurface,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 2,
-    elevation: 2,
+    backgroundColor: themeColors.primaryFixed,
+    borderWidth: 1,
+    borderColor: themeColors.primary,
   },
   segmentText: {
     fontSize: 12,
@@ -773,7 +788,7 @@ const createStyles = (themeColors: typeof Colors) => StyleSheet.create({
     color: themeColors.onSurfaceVariant,
   },
   segmentTextActive: {
-    color: themeColors.primary,
+    color: themeColors.onPrimaryFixed,
     fontWeight: '700',
   },
   flowContainer: {
@@ -919,6 +934,8 @@ const createStyles = (themeColors: typeof Colors) => StyleSheet.create({
     paddingHorizontal: 12,
     height: 44,
     gap: 8,
+    borderWidth: 1,
+    borderColor: themeColors.outlineVariant,
   },
   input: {
     flex: 1,

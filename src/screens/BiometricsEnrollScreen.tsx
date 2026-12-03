@@ -15,16 +15,14 @@ import { setSecureItem, deleteSecureItem, SECURE_KEYS } from '../services/secure
 import { InteractiveButton } from '../components/InteractiveButton';
 
 export const BiometricsEnrollScreen: React.FC = () => {
-  const { user, updateUser, setCurrentScreen, goBackScreen, isDarkMode, showNotification } = useApp();
+  const { user, updateUser, goBackScreen, isDarkMode, showNotification } = useApp();
   const themeColors = isDarkMode ? DarkColors : Colors;
   const styles = createStyles(themeColors);
   const [enabled, setEnabled] = useState(user.biometricsEnabled);
-  const [autoOpenQr, setAutoOpenQr] = useState(false);
 
   const handleSave = async () => {
     updateUser({ biometricsEnabled: enabled });
 
-    // Protocolo Anti-Gravidade: Criptografia de Chave Biométrica com expo-crypto e SecureStore
     try {
       if (enabled) {
         const bioKey = await deriveBiometricKey(user.cpf || user.email || 'user', Date.now().toString());
@@ -39,40 +37,29 @@ export const BiometricsEnrollScreen: React.FC = () => {
     showNotification(
       'Configuração Salva',
       enabled
-        ? 'Acesso biométrico ativado no dispositivo. Você pode confirmar operações com sua digital ou Face ID.'
-        : 'Biometria desativada.',
+        ? 'Chave biométrica criptográfica salva com segurança neste dispositivo.'
+        : 'Acesso biométrico desativado.',
       'success',
-      () => setCurrentScreen('home')
+      () => goBackScreen('profile')
     );
   };
 
   return (
     <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
-      {/* Top Bar */}
-      <View style={styles.topBar}>
-        <TouchableOpacity
-          style={styles.backBtn}
-          onPress={() => goBackScreen('profile')}
-        >
-          <MaterialIcons name="arrow-back" size={22} color={themeColors.onSurface} />
-        </TouchableOpacity>
-        <Text style={styles.topBarTitle}>Biometria & Face ID</Text>
-        <View style={{ width: 36 }} />
-      </View>
-
+      <View style={styles.contentFrame}>
       <View style={styles.heroCard}>
         <View style={styles.biometricCircle}>
           <MaterialIcons name="fingerprint" size={54} color={themeColors.secondary} />
         </View>
 
-        <Text style={styles.heroTitle}>Acesso Seguro & Rápido</Text>
+        <Text style={styles.heroTitle}>Acesso Seguro no Dispositivo</Text>
         <Text style={styles.heroSubtitle}>
-          Entre no app e libere o QR Code da catraca em menos de 1 segundo sem precisar digitar sua senha em locais públicos.
+          Armazene uma chave biométrica derivada com criptografia SHA-256 no cofre seguro do aparelho para agilizar sua identificação.
         </Text>
 
         <View style={styles.tag}>
           <MaterialIcons name="shield" size={14} color={themeColors.secondary} />
-          <Text style={styles.tagText}>Criptografia de Hardware do Dispositivo</Text>
+          <Text style={styles.tagText}>Chave Protegida no Keychain / Keystore</Text>
         </View>
       </View>
 
@@ -86,37 +73,15 @@ export const BiometricsEnrollScreen: React.FC = () => {
             <View style={{ flex: 1 }}>
               <Text style={styles.optionTitle}>Entrar com Biometria</Text>
               <Text style={styles.optionDesc}>
-                Utilizar Face ID ou leitor de digitais no login
+                Ativar reconhecimento biométrico vinculado à sua conta neste aparelho
               </Text>
             </View>
           </View>
           <Switch
             value={enabled}
             onValueChange={setEnabled}
-            trackColor={{ false: '#cbd5e1', true: themeColors.secondaryContainer }}
+            trackColor={{ false: themeColors.outlineVariant, true: themeColors.secondaryContainer }}
             thumbColor={enabled ? themeColors.secondary : '#ffffff'}
-          />
-        </View>
-
-        <View style={styles.divider} />
-
-        <View style={styles.optionRow}>
-          <View style={styles.optionLeft}>
-            <View style={[styles.optionIconBox, { backgroundColor: themeColors.surfaceContainerHigh }]}>
-              <MaterialIcons name="qr-code-scanner" size={22} color={themeColors.primary} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.optionTitle}>Validação Rápida da Catraca</Text>
-              <Text style={styles.optionDesc}>
-                Abrir QR Code direto com autenticação biométrica
-              </Text>
-            </View>
-          </View>
-          <Switch
-            value={autoOpenQr}
-            onValueChange={setAutoOpenQr}
-            trackColor={{ false: '#cbd5e1', true: themeColors.secondaryContainer }}
-            thumbColor={autoOpenQr ? themeColors.secondary : '#ffffff'}
           />
         </View>
       </View>
@@ -131,10 +96,11 @@ export const BiometricsEnrollScreen: React.FC = () => {
 
       <TouchableOpacity
         style={styles.skipBtn}
-        onPress={() => setCurrentScreen('home')}
+        onPress={() => goBackScreen('profile')}
       >
-        <Text style={styles.skipBtnText}>Configurar depois</Text>
+        <Text style={styles.skipBtnText}>Voltar ao perfil</Text>
       </TouchableOpacity>
+      </View>
 
       <View style={{ height: 32 }} />
     </ScrollView>
@@ -146,6 +112,12 @@ const createStyles = (themeColors: typeof Colors) => StyleSheet.create({
     flex: 1,
     backgroundColor: themeColors.surface,
     paddingHorizontal: Spacing.margin,
+    paddingTop: 12,
+  },
+  contentFrame: {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
   },
   topBar: {
     flexDirection: 'row',

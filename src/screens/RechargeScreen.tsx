@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -15,15 +15,14 @@ import { MercadoPagoPixModal } from '../components/MercadoPagoPixModal';
 import { mercadoPagoService, MercadoPagoPixResponse } from '../services/mercadoPagoService';
 import { InteractiveButton } from '../components/InteractiveButton';
 import { formatCurrencyInput, blockInvalidCurrencyKeyPress } from '../utils/inputMasks';
+import { getFareForPassType, isFreePass } from '../utils/passTypes';
 
-const FARE = 4.4;
-
-const QUICK_VALUES = [
-  { val: 20, rides: 4 },
-  { val: 30, rides: 6 },
-  { val: 50, rides: 11, isTop: true },
-  { val: 100, rides: 22 },
-  { val: 150, rides: 34 },
+const QUICK_AMOUNTS = [
+  { val: 20 },
+  { val: 30 },
+  { val: 50, isTop: true },
+  { val: 100 },
+  { val: 150 },
 ];
 
 export const RechargeScreen: React.FC = () => {
@@ -52,8 +51,11 @@ export const RechargeScreen: React.FC = () => {
   const [pixModalOpen, setPixModalOpen] = useState(false);
   const [pixOrderData, setPixOrderData] = useState<MercadoPagoPixResponse | null>(null);
   const [isProcessingPix, setIsProcessingPix] = useState(false);
+  const customInputRef = useRef<any>(null);
 
-  const calculatedRides = Math.floor(amount / FARE);
+  const activeFare = selectedCard ? getFareForPassType(selectedCard.type) : 4.4;
+  const activeIsFree = selectedCard ? isFreePass(selectedCard.type) : false;
+  const calculatedRides = activeFare > 0 ? Math.floor(amount / activeFare) : 0;
 
   const handleSelectQuick = (val: number) => {
     setIsCustomMode(false);
@@ -83,8 +85,12 @@ export const RechargeScreen: React.FC = () => {
       showNotification('Nenhum passe vinculado', 'Vincule um passe antes de fazer uma recarga.', 'error');
       return;
     }
-    if (amount <= 0) {
-      showNotification('Valor inválido', 'Por favor escolha ou digite um valor maior que zero.', 'error');
+    if (amount < 10 || amount > 5000) {
+      showNotification(
+        'Valor inválido',
+        'O valor da recarga deve ser entre R$ 10,00 e R$ 5.000,00.',
+        'error'
+      );
       return;
     }
     if (!selectedPaymentId) {
@@ -105,7 +111,7 @@ export const RechargeScreen: React.FC = () => {
           payer: {
             email: user.email || 'passageiro@smartcardbus.com.br',
             firstName: user.name ? user.name.split(' ')[0] : 'Passageiro',
-            cpf: user.cpf || '12345678909',
+            cpf: user.cpf || '',
           },
         });
         setPixOrderData(order);
@@ -284,8 +290,9 @@ export const RechargeScreen: React.FC = () => {
 
         {/* Quick Values Grid */}
         <View style={styles.quickGrid}>
-          {QUICK_VALUES.map((q) => {
+          {QUICK_AMOUNTS.map((q) => {
             const isSelected = !isCustomMode && amount === q.val;
+            const estRides = activeFare > 0 ? Math.floor(q.val / activeFare) : 0;
             return (
               <TouchableOpacity
                 key={q.val}
@@ -306,7 +313,7 @@ export const RechargeScreen: React.FC = () => {
                 <Text
                   style={[styles.quickRidesText, isSelected && styles.quickRidesTextSelected]}
                 >
-                  {q.rides} viagens
+                  {activeIsFree ? 'Tarifa isenta' : `${estRides} viagens`}
                 </Text>
               </TouchableOpacity>
             );
@@ -318,7 +325,10 @@ export const RechargeScreen: React.FC = () => {
               styles.customBtn,
               isCustomMode && styles.quickBtnSelected,
             ]}
-            onPress={() => setIsCustomMode(true)}
+            onPress={() => {
+              setIsCustomMode(true);
+              customInputRef.current?.focus();
+            }}
           >
             <MaterialIcons
               name="edit"
@@ -339,10 +349,11 @@ export const RechargeScreen: React.FC = () => {
 
         {/* Custom Amount Input Box */}
         <View style={styles.customInputBox}>
-          <Text style={styles.customInputLabel}>DIGITAR OUTRO VALOR</Text>
+          <Text style={styles.customInputLabel}>DIGITAR OUTRO VALOR (MÍN. R$ 10,00)</Text>
           <View style={styles.inputRow}>
             <Text style={styles.currencySymbol}>R$</Text>
             <TextInput
+              ref={customInputRef}
               style={[styles.textInput, { outlineStyle: 'none' } as any]}
               keyboardType="numeric"
               value={customInput}
@@ -366,10 +377,18 @@ export const RechargeScreen: React.FC = () => {
               <Text style={styles.approxLabel}>Rende aproximadamente:</Text>
             </View>
             <Text style={styles.approxValue}>
-              {calculatedRides > 0 ? `~${calculatedRides} passagens` : 'Menos de 1 passagem'}
+              {activeIsFree
+                ? 'Passe com isenção tarifária'
+                : calculatedRides > 0
+                  ? `~${calculatedRides} passagens`
+                  : 'Menos de 1 passagem'}
             </Text>
           </View>
-          <Text style={styles.fareHint}>Tarifa base metropolitana: R$ 4,40</Text>
+          <Text style={styles.fareHint}>
+            {activeIsFree
+              ? `${selectedCard.title}: isenção de tarifa (R$ 0,00)`
+              : `Tarifa do ${selectedCard.title}: R$ ${activeFare.toFixed(2).replace('.', ',')}`}
+          </Text>
         </View>
       </View>
 
@@ -505,15 +524,18 @@ export const RechargeScreen: React.FC = () => {
 
       {/* Primary CTA */}
       <InteractiveButton
-        style={styles.payBtn}
+        style={[styles.payBtn, isProcessingPix && { opacity: 0.65 }]}
+        disabled={isProcessingPix}
         onPress={handleConfirmRecharge}
       >
         <View style={styles.payBtnContent}>
           <MaterialIcons name="lock" size={20} color="#ffffff" />
           <Text style={styles.payBtnText}>
-            {selectedPaymentId === 'pix'
-              ? `Gerar Pix Mercado Pago • R$ ${amount.toFixed(2).replace('.', ',')}`
-              : `Confirmar e Pagar R$ ${amount.toFixed(2).replace('.', ',')}`}
+            {isProcessingPix
+              ? 'Gerando cobrança Pix...'
+              : selectedPaymentId === 'pix'
+                ? `Gerar Pix Mercado Pago • R$ ${amount.toFixed(2).replace('.', ',')}`
+                : `Confirmar e Pagar R$ ${amount.toFixed(2).replace('.', ',')}`}
           </Text>
         </View>
       </InteractiveButton>
@@ -522,6 +544,7 @@ export const RechargeScreen: React.FC = () => {
       <MercadoPagoPixModal
         visible={pixModalOpen}
         orderData={pixOrderData}
+        cardId={selectedCard.id}
         cardTitle={`${selectedCard.title} (•••• ${selectedCard.number})`}
         onClose={() => setPixModalOpen(false)}
         onPaymentApproved={handlePixPaymentApproved}
@@ -753,8 +776,8 @@ const createStyles = (themeColors: typeof Colors) => StyleSheet.create({
     borderRadius: 6,
   },
   topBadgeText: {
-    color: '#ffffff',
-    fontSize: 7,
+    color: themeColors.onSecondary,
+    fontSize: 7.5,
     fontWeight: '800',
   },
   quickValText: {
@@ -777,6 +800,8 @@ const createStyles = (themeColors: typeof Colors) => StyleSheet.create({
     backgroundColor: themeColors.surfaceContainerLowest,
     borderRadius: 16,
     padding: 14,
+    borderWidth: 1,
+    borderColor: themeColors.outlineVariant,
     shadowColor: themeColors.onSurface,
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.05,

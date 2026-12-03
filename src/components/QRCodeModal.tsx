@@ -17,48 +17,47 @@ import { useApp } from '../context/AppContext';
 import { InteractiveButton } from './InteractiveButton';
 
 export const QRCodeModal: React.FC = () => {
-  const { isQrModalOpen, setQrModalOpen, selectedCard, cards, isDarkMode, showNotification } = useApp();
+  const {
+    isQrModalOpen,
+    setQrModalOpen,
+    selectedCard,
+    cards,
+    validateBoarding,
+    setCurrentScreen,
+    isDarkMode,
+    showNotification,
+  } = useApp();
   const themeColors = isDarkMode ? DarkColors : Colors;
   const styles = createStyles(themeColors);
 
   const [secondsLeft, setSecondsLeft] = useState(15);
   const [pulseAnim] = useState(new Animated.Value(1));
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [currentToken, setCurrentToken] = useState<string>('');
   const [isGenerating, setIsGenerating] = useState(true);
 
-  // Fallback seguro de cartão para nunca deixar a tela em branco
-  const cardToDisplay =
-    selectedCard ||
-    (cards.length > 0
-      ? cards[0]
-      : {
-        id: 'card-default',
-        type: 'comum' as const,
-        title: 'Bilhete Digital SP',
-        tag: 'COMUM',
-        number: '8839',
-        balance: 22.0,
-        ridesCount: 5,
-        holder: 'PASSAGEIRO',
-        isBlocked: false,
-        colors: ['#003ec8', '#0d53fc'],
-      });
+  const cardToDisplay = selectedCard || cards[0] || null;
+  const cardNumber = cardToDisplay?.number || 'DIGITAL';
 
-  const cardNumber = cardToDisplay.number || '8839';
-
-  // Gera o QR Code seguro e dinâmico com padrão TOTP a cada ciclo
+  // Gera o QR Code dinâmico sincronizado com o token exibido
   const generateTurnstileQRCode = async () => {
+    if (!cardToDisplay || cardToDisplay.isBlocked) {
+      setQrDataUrl('');
+      setIsGenerating(false);
+      return;
+    }
+
     try {
       setIsGenerating(true);
       const epochStep = Math.floor(Date.now() / 15000);
+      const token = `SCB-${cardNumber}-${epochStep}`;
       const secureTurnstilePayload = JSON.stringify({
         app: 'SmartCard-BUS',
         cardId: cardToDisplay.id,
         cardNumber,
-        balance: cardToDisplay.balance,
         otp: epochStep,
         timestamp: Date.now(),
-        token: `VP-${cardNumber}-${epochStep}`,
+        token,
       });
 
       const dataUrl = await QRCode.toDataURL(secureTurnstilePayload, {
@@ -71,6 +70,7 @@ export const QRCodeModal: React.FC = () => {
         },
       });
 
+      setCurrentToken(token);
       setQrDataUrl(dataUrl);
     } catch (err) {
       console.warn('[QRCodeModal] Falha ao gerar QR code:', err);
@@ -80,7 +80,7 @@ export const QRCodeModal: React.FC = () => {
   };
 
   useEffect(() => {
-    if (!isQrModalOpen) {
+    if (!isQrModalOpen || !cardToDisplay || cardToDisplay.isBlocked) {
       setSecondsLeft(15);
       return;
     }
@@ -97,7 +97,7 @@ export const QRCodeModal: React.FC = () => {
       });
     }, 1000);
 
-    Animated.loop(
+    const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulseAnim, {
           toValue: 1.03,
@@ -110,18 +110,40 @@ export const QRCodeModal: React.FC = () => {
           useNativeDriver: true,
         }),
       ])
-    ).start();
+    );
+    loop.start();
 
-    return () => clearInterval(interval);
-  }, [isQrModalOpen, cardToDisplay.id]);
+    return () => {
+      clearInterval(interval);
+      loop.stop();
+    };
+  }, [isQrModalOpen, cardToDisplay?.id, cardToDisplay?.isBlocked]);
 
   if (!isQrModalOpen) return null;
 
   const handleConfirmEmbarque = () => {
+    if (!cardToDisplay) {
+      setQrModalOpen(false);
+      setCurrentScreen('cards');
+      return;
+    }
+    const result = validateBoarding(cardToDisplay.id);
     setQrModalOpen(false);
+    if (!result.ok) {
+      showNotification('Embarque Não Autorizado', result.error || 'Não foi possível validar o embarque.', 'error');
+      return;
+    }
+
+    const fareText =
+      result.fareCharged && result.fareCharged > 0
+        ? `Tarifa debitada: R$ ${result.fareCharged.toFixed(2).replace('.', ',')}. Saldo atual: R$ ${(result.newBalance ?? 0).toFixed(2).replace('.', ',')}.`
+        : 'Passagem validada com isenção tarifária.';
+
     showNotification(
-      'Catraca Liberada',
-      'Passagem validada com sucesso.',
+      'Embarque Confirmado',
+      result.autoRecharged
+        ? `${fareText} Recarga automática disparada com sucesso!`
+        : fareText,
       'success'
     );
   };
@@ -142,8 +164,14 @@ export const QRCodeModal: React.FC = () => {
                 <MaterialIcons name="qr-code-scanner" size={24} color={themeColors.primary} />
               </View>
               <View>
-                <Text style={styles.modalTitle}>Catraca Liberada</Text>
-                <Text style={styles.modalSubtitle}>Apresente no validador do ônibus ou metrô</Text>
+                <Text style={styles.modalTitle}>
+                  {cardToDisplay?.isBlocked ? 'Passe Bloqueado' : 'Catraca QR'}
+                </Text>
+                <Text style={styles.modalSubtitle}>
+                  {cardToDisplay?.isBlocked
+                    ? 'Desbloqueie seu passe para liberar embarque'
+                    : 'Apresente no validador do ônibus ou metrô'}
+                </Text>
               </View>
             </View>
             <TouchableOpacity
@@ -154,85 +182,145 @@ export const QRCodeModal: React.FC = () => {
             </TouchableOpacity>
           </View>
 
-          {/* Card Info Banner */}
-          <LinearGradient
-            colors={cardToDisplay.colors}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.cardBanner}
-          >
-            <View style={styles.cardBannerRow}>
-              <View>
-                <Text style={styles.cardBannerTag}>{cardToDisplay.tag}</Text>
-                <Text style={styles.cardBannerTitle}>{cardToDisplay.title}</Text>
-              </View>
-              <View style={styles.nfcBadge}>
-                <MaterialIcons name="contactless" size={16} color="#ffffff" />
-                <Text style={styles.nfcBadgeText}>NFC ATIVO</Text>
-              </View>
-            </View>
-            <View style={styles.cardBannerRow}>
-              <Text style={styles.cardBannerNumber}>•••• {cardNumber}</Text>
-              <Text style={styles.cardBannerBalance}>
-                R$ {cardToDisplay.balance.toFixed(2).replace('.', ',')}
+          {!cardToDisplay ? (
+            <View style={{ alignItems: 'center', paddingVertical: 24, gap: 12 }}>
+              <MaterialIcons name="credit-card-off" size={44} color={themeColors.outline} />
+              <Text style={[styles.modalTitle, { textAlign: 'center' }]}>
+                Nenhum passe cadastrado
               </Text>
-            </View>
-          </LinearGradient>
-
-          {/* Real Scannable QR Code Presentation Box */}
-          <View style={styles.qrContainer}>
-            <Animated.View style={[styles.qrBox, { transform: [{ scale: pulseAnim }] }]}>
-              {isGenerating || !qrDataUrl ? (
-                <View style={styles.loadingBox}>
-                  <ActivityIndicator size="large" color={themeColors.primary} />
-                  <Text style={styles.loadingText}>Gerando QR Code Seguro...</Text>
+              <Text style={[styles.modalSubtitle, { textAlign: 'center' }]}>
+                Adicione um passe na sua carteira antes de gerar o QR Code da catraca.
+              </Text>
+              <InteractiveButton
+                style={[styles.doneBtn, { width: '100%', marginTop: 8 }]}
+                onPress={() => {
+                  setQrModalOpen(false);
+                  setCurrentScreen('cards');
+                }}
+              >
+                <View style={styles.doneBtnContent}>
+                  <MaterialIcons name="add-card" size={20} color="#ffffff" />
+                  <Text style={styles.doneBtnText}>Ir para Meus Cartões</Text>
                 </View>
-              ) : (
-                <View style={styles.qrImageWrapper}>
-                  <Image
-                    source={{ uri: qrDataUrl }}
-                    style={styles.realQrImage}
-                    resizeMode="contain"
-                    accessibilityLabel="QR Code escaneável para embarque"
-                  />
-                  <View style={styles.brandCenterStamp}>
-                    <MaterialIcons name="directions-bus" size={16} color="#ffffff" />
+              </InteractiveButton>
+            </View>
+          ) : (
+            <>
+              {/* Card Info Banner */}
+              <LinearGradient
+                colors={cardToDisplay.colors}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.cardBanner}
+              >
+                <View style={styles.cardBannerRow}>
+                  <View>
+                    <Text style={styles.cardBannerTag}>{cardToDisplay.tag}</Text>
+                    <Text style={styles.cardBannerTitle}>{cardToDisplay.title}</Text>
+                  </View>
+                  <View style={styles.nfcBadge}>
+                    <MaterialIcons
+                      name={cardToDisplay.isBlocked ? 'lock' : 'qr-code-2'}
+                      size={15}
+                      color="#ffffff"
+                    />
+                    <Text style={styles.nfcBadgeText}>
+                      {cardToDisplay.isBlocked ? 'BLOQUEADO' : 'QR DINÂMICO'}
+                    </Text>
                   </View>
                 </View>
+                <View style={styles.cardBannerRow}>
+                  <Text style={styles.cardBannerNumber}>•••• {cardNumber}</Text>
+                  <Text style={styles.cardBannerBalance}>
+                    R$ {cardToDisplay.balance.toFixed(2).replace('.', ',')}
+                  </Text>
+                </View>
+              </LinearGradient>
+
+              {cardToDisplay.isBlocked ? (
+                <View style={{ alignItems: 'center', paddingVertical: 24, gap: 10 }}>
+                  <MaterialIcons name="lock" size={48} color={themeColors.error} />
+                  <Text style={[styles.modalTitle, { color: themeColors.error }]}>
+                    Embarque Bloqueado
+                  </Text>
+                  <Text style={[styles.modalSubtitle, { textAlign: 'center' }]}>
+                    Este passe está temporariamente bloqueado por segurança. Desbloqueie na aba Meus Cartões para gerar um novo QR Code.
+                  </Text>
+                  <InteractiveButton
+                    style={[styles.doneBtn, { width: '100%', marginTop: 10 }]}
+                    onPress={() => {
+                      setQrModalOpen(false);
+                      setCurrentScreen('cards');
+                    }}
+                  >
+                    <View style={styles.doneBtnContent}>
+                      <MaterialIcons name="lock-open" size={20} color="#ffffff" />
+                      <Text style={styles.doneBtnText}>Gerenciar Cartões</Text>
+                    </View>
+                  </InteractiveButton>
+                </View>
+              ) : (
+                <>
+                  {/* Real Scannable QR Code Presentation Box */}
+                  <View style={styles.qrContainer}>
+                    <Animated.View style={[styles.qrBox, { transform: [{ scale: pulseAnim }] }]}>
+                      {isGenerating || !qrDataUrl ? (
+                        <View style={styles.loadingBox}>
+                          <ActivityIndicator size="large" color="#003ec8" />
+                          <Text style={[styles.loadingText, { color: '#334155' }]}>
+                            Gerando QR Code...
+                          </Text>
+                        </View>
+                      ) : (
+                        <View style={styles.qrImageWrapper}>
+                          <Image
+                            source={{ uri: qrDataUrl }}
+                            style={styles.realQrImage}
+                            resizeMode="contain"
+                            accessibilityLabel="QR Code escaneável para embarque"
+                          />
+                          <View style={styles.brandCenterStamp}>
+                            <MaterialIcons name="directions-bus" size={16} color="#ffffff" />
+                          </View>
+                        </View>
+                      )}
+                    </Animated.View>
+
+                    {/* Anti-fraud rotating timer */}
+                    <View style={styles.counterRow}>
+                      <MaterialIcons name="security" size={16} color={themeColors.secondary} />
+                      <Text style={styles.counterText}>
+                        Atualiza em <Text style={styles.counterBold}>{secondsLeft}s</Text> (Token rotativo)
+                      </Text>
+                    </View>
+
+                    <View style={styles.tokenBox}>
+                      <Text style={styles.tokenText}>TOKEN: {currentToken || `SCB-${cardNumber}`}</Text>
+                    </View>
+                  </View>
+
+                  {/* High Brightness Instruction */}
+                  <View style={styles.instructionBox}>
+                    <MaterialIcons name="brightness-high" size={20} color={themeColors.primary} />
+                    <Text style={styles.instructionText}>
+                      Aproxime o visor da lente ótica da catraca a 10cm de distância.
+                    </Text>
+                  </View>
+
+                  {/* Actions */}
+                  <InteractiveButton
+                    style={styles.doneBtn}
+                    onPress={handleConfirmEmbarque}
+                  >
+                    <View style={styles.doneBtnContent}>
+                      <MaterialIcons name="check-circle" size={20} color="#ffffff" />
+                      <Text style={styles.doneBtnText}>Confirmar Embarque</Text>
+                    </View>
+                  </InteractiveButton>
+                </>
               )}
-            </Animated.View>
-
-            {/* Anti-fraud rotating timer */}
-            <View style={styles.counterRow}>
-              <MaterialIcons name="security" size={16} color={themeColors.secondary} />
-              <Text style={styles.counterText}>
-                Atualiza em <Text style={styles.counterBold}>{secondsLeft}s</Text> (Criptografia Anti-Fraude)
-              </Text>
-            </View>
-
-            <View style={styles.tokenBox}>
-              <Text style={styles.tokenText}>TOKEN: VP-{cardNumber}-{Math.floor(Date.now() / 15000)}</Text>
-            </View>
-          </View>
-
-          {/* High Brightness Instruction */}
-          <View style={styles.instructionBox}>
-            <MaterialIcons name="brightness-high" size={20} color={themeColors.primary} />
-            <Text style={styles.instructionText}>
-              Aproxime o visor da lente ótica da catraca a 10cm de distância.
-            </Text>
-          </View>
-
-          {/* Actions */}
-          <InteractiveButton
-            style={styles.doneBtn}
-            onPress={handleConfirmEmbarque}
-          >
-            <View style={styles.doneBtnContent}>
-              <MaterialIcons name="check-circle" size={20} color="#ffffff" />
-              <Text style={styles.doneBtnText}>Confirmar Embarque</Text>
-            </View>
-          </InteractiveButton>
+            </>
+          )}
         </View>
       </View>
     </Modal>

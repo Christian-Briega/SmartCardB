@@ -36,29 +36,45 @@ export const NetworkStatusModal: React.FC = () => {
           <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
             {transitLines.length === 0 ? (
               <Text style={styles.emptyText}>Nenhuma informação de transporte disponível.</Text>
-            ) : transitLines.map((line) => (
-              <View key={line.id} style={styles.lineCard}>
-                <View style={styles.lineHeader}>
-                  <View style={styles.lineLeft}>
-                    <View style={[styles.lineDot, { backgroundColor: line.color }]} />
-                    <Text style={styles.lineName}>{line.name}</Text>
-                  </View>
-                  <View style={styles.statusPill}>
-                    <MaterialIcons name="check-circle" size={14} color={themeColors.secondary} />
-                    <Text style={styles.statusText}>Operação Normal</Text>
-                  </View>
-                </View>
-                <Text style={styles.lineDesc}>{line.description}</Text>
-              </View>
-            ))}
-          </ScrollView>
+            ) : transitLines.map((line) => {
+              const isNormal = line.status === 'normal';
+              const isReduced = line.status === 'velocidade_reduzida';
+              const pillBg = isNormal
+                ? themeColors.secondaryContainer
+                : isReduced
+                  ? themeColors.tertiaryContainer
+                  : themeColors.errorContainer;
+              const pillColor = isNormal
+                ? themeColors.onSecondaryContainer
+                : isReduced
+                  ? themeColors.onTertiaryContainer
+                  : themeColors.onErrorContainer;
+              const statusLabel = isNormal
+                ? 'Operação Normal'
+                : isReduced
+                  ? 'Velocidade Reduzida'
+                  : 'Paralisada';
+              const statusIcon = isNormal ? 'check-circle' : isReduced ? 'warning' : 'cancel';
 
-          <TouchableOpacity
-            style={styles.closeModalBtn}
-            onPress={() => setNetworkModalOpen(false)}
-          >
-            <Text style={styles.closeModalBtnText}>Fechar Detalhes</Text>
-          </TouchableOpacity>
+              return (
+                <View key={line.id} style={styles.lineCard}>
+                  <View style={styles.lineHeader}>
+                    <View style={styles.lineLeft}>
+                      <View style={[styles.lineDot, { backgroundColor: line.color }]} />
+                      <Text style={styles.lineName}>
+                        {line.code} • {line.name}
+                      </Text>
+                    </View>
+                    <View style={[styles.statusPill, { backgroundColor: pillBg }]}>
+                      <MaterialIcons name={statusIcon} size={14} color={pillColor} />
+                      <Text style={[styles.statusText, { color: pillColor }]}>{statusLabel}</Text>
+                    </View>
+                  </View>
+                  <Text style={styles.lineDesc}>{line.description}</Text>
+                </View>
+              );
+            })}
+          </ScrollView>
         </View>
       </View>
     </Modal>

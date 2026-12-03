@@ -15,13 +15,14 @@ export const StatementModal: React.FC = () => {
   const { isStatementModalOpen, setStatementModalOpen, transactions, selectedCard, isDarkMode } = useApp();
   const themeColors = isDarkMode ? DarkColors : Colors;
   const styles = createStyles(themeColors);
-  const [filter, setFilter] = useState<'all' | 'trip' | 'recharge'>('all');
+  const [filter, setFilter] = useState<'all' | 'trip' | 'recharge' | 'transfer'>('all');
 
   if (!isStatementModalOpen) return null;
 
   const filteredTx = transactions.filter((tx) => {
     if (filter === 'trip') return tx.type === 'trip';
-    if (filter === 'recharge') return tx.type === 'recharge' || tx.type === 'transfer_in';
+    if (filter === 'recharge') return tx.type === 'recharge';
+    if (filter === 'transfer') return tx.type === 'transfer_in' || tx.type === 'transfer_out';
     return true;
   });
 
@@ -83,6 +84,14 @@ export const StatementModal: React.FC = () => {
                 Recargas
               </Text>
             </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.pill, filter === 'transfer' && styles.activePill]}
+              onPress={() => setFilter('transfer')}
+            >
+              <Text style={[styles.pillText, filter === 'transfer' && styles.activePillText]}>
+                Transf.
+              </Text>
+            </TouchableOpacity>
           </View>
 
           {/* Transactions List */}
@@ -127,7 +136,8 @@ export const StatementModal: React.FC = () => {
                         isPositive ? styles.amountPositive : styles.amountNegative,
                       ]}
                     >
-                      {isPositive ? '+' : ''}R$ {Math.abs(tx.amount).toFixed(2).replace('.', ',')}
+                      {tx.amount > 0 ? '+' : tx.amount < 0 ? '-' : ''}R${' '}
+                      {Math.abs(tx.amount).toFixed(2).replace('.', ',')}
                     </Text>
                   </View>
                 </View>

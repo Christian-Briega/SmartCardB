@@ -2,6 +2,8 @@ module.exports = {
   preset: 'ts-jest',
   testEnvironment: 'node',
   testMatch: ['**/__tests__/**/*.test.[jt]s?(x)'],
+  testPathIgnorePatterns: ['/node_modules/', '/_referencia_colega/'],
+  modulePathIgnorePatterns: ['<rootDir>/_referencia_colega'],
   moduleFileExtensions: ['ts', 'tsx', 'js', 'jsx', 'json', 'node'],
   transform: {
     '^.+\\.(ts|tsx)$': [
@@ -24,4 +26,3 @@ module.exports = {
     '^expo-crypto$': '<rootDir>/__tests__/__mocks__/expo-crypto.js',
   },
 };
-

@@ -144,7 +144,7 @@ const createStyles = (themeColors: typeof Colors) => StyleSheet.create({
     paddingHorizontal: 3,
   },
   notificationCountText: {
-    color: '#ffffff',
+    color: themeColors.onError,
     fontSize: 9,
     fontWeight: '800',
   },

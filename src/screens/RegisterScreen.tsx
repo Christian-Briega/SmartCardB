@@ -189,8 +189,8 @@ export const RegisterScreen: React.FC = () => {
       );
       return;
     }
-    if (!cleanEmail || !cleanEmail.includes('@')) {
-      showNotification('E-mail Inválido', 'Informe um endereço de e-mail válido.', 'error');
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      showNotification('E-mail Inválido', 'Informe um endereço de e-mail válido (ex: nome@dominio.com).', 'error');
       return;
     }
     const phoneDigits = cleanPhone.replace(/\D/g, '');
@@ -201,7 +201,7 @@ export const RegisterScreen: React.FC = () => {
     if (!hasLength || !hasNumber || !hasUpper) {
       showNotification(
         'Senha Insegura',
-        'Sua senha precisa ter pelo menos 8 dígitos, 1 número e 1 letra maiúscula.',
+        'Sua senha precisa ter pelo menos 8 caracteres, 1 número e 1 letra maiúscula.',
         'error'
       );
       return;
@@ -411,6 +411,7 @@ export const RegisterScreen: React.FC = () => {
                         outline: 'none',
                         backgroundColor: 'transparent',
                         color: themeColors.onSurface,
+                        colorScheme: isDarkMode ? 'dark' : 'light',
                         fontSize: 13,
                         fontFamily: 'inherit',
                         textAlign: 'left',
@@ -500,8 +501,7 @@ export const RegisterScreen: React.FC = () => {
 
             <View style={styles.gridColumn}>
               <View style={styles.labelHeaderRow}>
-                <Text style={styles.inputLabelInline}>Celular / WhatsApp *</Text>
-                <Text style={styles.smsTag}>Validação SMS</Text>
+                <Text style={styles.inputLabelInline}>Celular *</Text>
               </View>
               <View style={styles.inputBox}>
                 <MaterialIcons name="smartphone" size={18} color={themeColors.outline} />
@@ -610,7 +610,7 @@ export const RegisterScreen: React.FC = () => {
                 color={hasLength ? themeColors.secondary : themeColors.outline}
               />
               <Text style={[styles.checkText, hasLength && styles.checkTextActive]}>
-                8+ dígitos
+                8+ caracteres
               </Text>
             </View>
 
@@ -685,16 +685,16 @@ export const RegisterScreen: React.FC = () => {
                 color={themeColors.secondary}
               />
               <View style={styles.whatsappCopy}>
-                <Text style={styles.whatsappTitle}>Avisos via WhatsApp</Text>
+                <Text style={styles.whatsappTitle}>Alertas de Saldo e Recarga</Text>
                 <Text style={styles.whatsappDesc}>
-                  Receba alertas de saldo baixo e comprovantes de recarga.
+                  Receba notificações no app sobre saldo baixo e recargas confirmadas.
                 </Text>
               </View>
             </View>
             <Switch
               value={whatsappAlerts}
               onValueChange={setWhatsappAlerts}
-              trackColor={{ false: '#cbd5e1', true: themeColors.secondaryContainer }}
+              trackColor={{ false: themeColors.outlineVariant, true: themeColors.secondaryContainer }}
               thumbColor={whatsappAlerts ? themeColors.secondary : '#ffffff'}
             />
           </View>
@@ -950,10 +950,12 @@ const createStyles = (themeColors: typeof Colors, isDesktopGrid: boolean) =>
       paddingHorizontal: 12,
       height: 46,
       gap: 8,
+      borderWidth: 1,
+      borderColor: themeColors.outlineVariant,
     },
     inputBoxError: {
-      borderWidth: 1,
-      borderColor: '#dc2626',
+      borderWidth: 1.5,
+      borderColor: themeColors.error,
     },
     nativeDateInput: {
       justifyContent: 'center',
@@ -962,7 +964,7 @@ const createStyles = (themeColors: typeof Colors, isDesktopGrid: boolean) =>
       color: themeColors.outline,
     },
     birthDateError: {
-      color: '#dc2626',
+      color: themeColors.error,
       fontSize: 11,
       marginTop: 5,
     },

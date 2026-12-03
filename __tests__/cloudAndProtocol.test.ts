@@ -6,7 +6,12 @@ import {
 } from '../src/components/SkeletonLoader';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const { hashPassword, generateSessionToken, verifySessionToken } = require('../backend/server');
+const {
+  hashPassword,
+  verifyPassword,
+  generateSessionToken,
+  verifySessionToken,
+} = require('../backend/server');
 
 describe('Infraestrutura Cloud (Supabase + Vercel) e Protocolo Anti-Gravidade', () => {
   test('deve gerar e validar token HMAC-SHA256 de sessão bancária no backend', () => {
@@ -23,13 +28,17 @@ describe('Infraestrutura Cloud (Supabase + Vercel) e Protocolo Anti-Gravidade', 
     expect(verifySessionToken(tampered)).toBeNull();
   });
 
-  test('deve gerar hash determinístico e seguro para senhas no backend', () => {
+  test('deve gerar hash scrypt seguro com salt aleatório único por senha no backend', () => {
     const h1 = hashPassword('SenhaSegura@2026');
     const h2 = hashPassword('SenhaSegura@2026');
     const h3 = hashPassword('OutraSenha@2026');
-    expect(h1).toBe(h2);
+
+    expect(h1.startsWith('scrypt$')).toBe(true);
+    expect(h1.split('$')).toHaveLength(3);
+    expect(h1).not.toBe(h2);
     expect(h1).not.toBe(h3);
-    expect(h1.length).toBe(64);
+    expect(verifyPassword('SenhaSegura@2026', h1)).toEqual({ valid: true, needsRehash: false });
+    expect(verifyPassword('OutraSenha@2026', h1)).toEqual({ valid: false, needsRehash: false });
   });
 
   test('deve configurar credenciais do Supabase dinamicamente e validar estado', () => {
@@ -50,4 +59,3 @@ describe('Infraestrutura Cloud (Supabase + Vercel) e Protocolo Anti-Gravidade', 
     expect(typeof TransactionSkeleton).toBe('function');
   });
 });
-

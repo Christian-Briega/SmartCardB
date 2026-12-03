@@ -8,17 +8,16 @@ import {
   TextInput,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
-import * as SecureStore from 'expo-secure-store';
 import { Colors, DarkColors, Spacing } from '../theme/colors';
 import { useApp } from '../context/AppContext';
 import { isValidCpf } from '../utils/isValidCpf';
 import { getSecureItem, setSecureItem, SECURE_KEYS } from '../services/secureStorage';
 import { InteractiveButton } from '../components/InteractiveButton';
 import { SmartCardLogo } from '../components/SmartCardLogo';
+import { ThemeToggleButton } from '../components/ThemeToggleButton';
 import { loginRateLimiter, sanitizeInput } from '../utils/formSecurity';
 import { createSecureSession } from '../services/sessionSecurity';
-import { mysqlApiService } from '../services/mysqlApiService';
+import { getApiAuthToken } from '../services/mysqlApiService';
 import {
   formatCpfInput,
   formatEmailInput,
@@ -28,7 +27,6 @@ import {
 
 export const LoginScreen: React.FC = () => {
   const {
-    login,
     loginAsync,
     enterDemoMode,
     setCurrentScreen,
@@ -73,7 +71,6 @@ export const LoginScreen: React.FC = () => {
   };
 
   const handleLogin = async () => {
-    // 1. Verificação de Bloqueio por Força Bruta
     const lockStatus = loginRateLimiter.isLocked();
     if (lockStatus.locked) {
       showNotification(
@@ -127,9 +124,12 @@ export const LoginScreen: React.FC = () => {
     } else {
       loginRateLimiter.resetAttempts();
       try {
-        await setSecureItem('user_token', 'jwt_super_secreto_smartcard_session');
+        const activeToken = getApiAuthToken();
         await setSecureItem(SECURE_KEYS.SAVED_CPF, loginIdentifier);
-        await createSecureSession(loginIdentifier, 'jwt_smartcard_token');
+        if (activeToken) {
+          await setSecureItem(SECURE_KEYS.AUTH_TOKEN, activeToken);
+          await createSecureSession(loginIdentifier, activeToken);
+        }
       } catch (err) {
         console.warn('[SecureStore] Failed to save session:', err);
       }
@@ -144,33 +144,33 @@ export const LoginScreen: React.FC = () => {
         setIdentifier(savedCpf);
       }
 
-      showNotification(
-        'Autenticação Biométrica',
-        savedBioKey
-          ? 'Identidade biométrica confirmada no dispositivo.'
-          : 'Reconhecimento biométrico validado. Informe sua senha caso seja o primeiro acesso.',
-        'success',
-        () => {
-          if (identifier && password) {
-            loginAsync(identifier, password);
-          } else {
-            login(loginIdentifierOrCpf(), password);
-          }
-        }
-      );
+      if (!savedBioKey) {
+        showNotification(
+          'Biometria não configurada',
+          'Faça login com CPF/E-mail e senha primeiro e ative a Biometria em Segurança & Biometria.',
+          'info'
+        );
+        return;
+      }
+
+      const targetIdentifier = identifier || savedCpf || '';
+      if (!targetIdentifier || !password) {
+        showNotification(
+          'Biometria validada no dispositivo',
+          'Confirme sua senha para liberar a sessão protegida.',
+          'info'
+        );
+        return;
+      }
+
+      await handleLogin();
     } catch {
       showNotification(
-        'Autenticação Biométrica',
-        'Reconhecimento biométrico concluído.',
-        'success',
-        () => login(identifier || '', password)
+        'Biometria indisponível',
+        'Entre utilizando seu CPF/E-mail e senha cadastrados.',
+        'error'
       );
     }
-  };
-
-  const loginIdentifierOrCpf = () => {
-    if (identifier) return identifier;
-    return '123.456.789-00';
   };
 
   return (
@@ -197,7 +197,7 @@ export const LoginScreen: React.FC = () => {
           <MaterialIcons name="arrow-back" size={18} color={themeColors.onSurface} />
           <Text style={{ fontSize: 12, fontWeight: '600', color: themeColors.onSurface }}>Início</Text>
         </TouchableOpacity>
-        <View style={{ width: 64 }} />
+        <ThemeToggleButton />
       </View>
 
       {/* Brand Header */}
@@ -433,82 +433,6 @@ const createStyles = (themeColors: typeof Colors) => StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 8,
   },
-  topHeroBox: {
-    paddingTop: 16,
-    marginBottom: 12,
-  },
-  heroPassTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  heroPassBrand: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  heroPassIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heroPassTag: {
-    fontSize: 9,
-    color: themeColors.primaryFixedDim,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-  },
-  heroPassTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#ffffff',
-  },
-  nfcPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 12,
-  },
-  nfcPillText: {
-    fontSize: 9,
-    fontWeight: '700',
-    color: '#ffffff',
-  },
-  heroPassBottom: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-  },
-  heroPassSub: {
-    fontSize: 10,
-    color: themeColors.primaryFixedDim,
-  },
-  heroPassGate: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#ffffff',
-  },
-  scanBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: themeColors.surfaceContainerLowest,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 10,
-  },
-  scanBadgeText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: themeColors.primary,
-  },
   header: {
     alignItems: 'center',
     marginBottom: 16,
@@ -600,15 +524,15 @@ const createStyles = (themeColors: typeof Colors) => StyleSheet.create({
     height: 48,
     gap: 10,
     marginBottom: 12,
-    // Garante que o container não tenha bordas pretas
-    borderWidth: 0,
+    borderWidth: 1,
+    borderColor: themeColors.outlineVariant,
   },
   inputBoxError: {
-    borderWidth: 1,
-    borderColor: '#dc2626',
+    borderWidth: 1.5,
+    borderColor: themeColors.error,
   },
   cpfError: {
-    color: '#dc2626',
+    color: themeColors.error,
     fontSize: 11,
     marginTop: -7,
     marginBottom: 10,
@@ -634,7 +558,6 @@ const createStyles = (themeColors: typeof Colors) => StyleSheet.create({
     flex: 1,
     fontSize: 14,
     color: themeColors.onSurface,
-    // Garante que o input interno não tenha bordas pretas
     borderWidth: 0,
   },
   passwordLabelRow: {
@@ -684,19 +607,6 @@ const createStyles = (themeColors: typeof Colors) => StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: themeColors.onSurface,
-  },
-  smsLinkBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 10,
-    marginTop: 4,
-  },
-  smsLinkText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: themeColors.primary,
   },
   dividerRow: {
     flexDirection: 'row',

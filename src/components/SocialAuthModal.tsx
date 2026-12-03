@@ -185,11 +185,23 @@ export const SocialAuthModal: React.FC = () => {
               />
               <Text style={styles.termsText}>
                 Li e aceito os{' '}
-                <Text style={styles.termsLink} onPress={() => setTermsModalOpen(true)}>
+                <Text
+                  style={styles.termsLink}
+                  onPress={(e) => {
+                    e.stopPropagation?.();
+                    setTermsModalOpen(true);
+                  }}
+                >
                   Termos de Uso
                 </Text>{' '}
                 e a{' '}
-                <Text style={styles.termsLink} onPress={() => setPrivacyModalOpen(true)}>
+                <Text
+                  style={styles.termsLink}
+                  onPress={(e) => {
+                    e.stopPropagation?.();
+                    setPrivacyModalOpen(true);
+                  }}
+                >
                   Política de Privacidade
                 </Text>
                 . *
@@ -251,17 +263,19 @@ const createStyles = (themeColors: typeof Colors) =>
       justifyContent: 'center',
     },
     googleCircle: {
-      backgroundColor: '#eff6ff',
+      backgroundColor: themeColors.primaryFixed,
       borderWidth: 1,
-      borderColor: '#bfdbfe',
+      borderColor: themeColors.outlineVariant,
     },
     appleCircle: {
       backgroundColor: '#111827',
+      borderWidth: 1,
+      borderColor: themeColors.outlineVariant,
     },
     googleLetter: {
       fontSize: 22,
       fontWeight: '900',
-      color: '#2563EB',
+      color: themeColors.onPrimaryFixed,
     },
     title: {
       fontSize: 17,

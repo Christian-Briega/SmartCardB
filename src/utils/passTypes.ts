@@ -1,77 +1,120 @@
-import { MaterialIcons } from '@expo/vector-icons';
 import { CardType } from '../types';
 
-type PassIconName = keyof typeof MaterialIcons.glyphMap;
-
 export interface PassTypeOption {
+  type: CardType;
   label: string;
   title: string;
   tag: string;
   description: string;
-  icon: PassIconName;
+  fare: number;
+  isFree?: boolean;
+  icon:
+    | 'directions-bus'
+    | 'school'
+    | 'workspace-premium'
+    | 'business-center'
+    | 'accessible'
+    | 'elderly'
+    | 'volunteer-activism';
   colors: [string, string, ...string[]];
 }
 
+export const STANDARD_FARE = 4.4;
+export const STUDENT_FARE = 2.2;
+
 export const PASS_TYPE_OPTIONS: Record<CardType, PassTypeOption> = {
   comum: {
+    type: 'comum',
     label: 'Comum',
-    title: 'SmartCard BUS Comum',
-    tag: 'Metropolitano • SP',
-    description: 'Passe para uso geral no transporte público.',
+    title: 'Passe Comum',
+    tag: 'Tarifa Padrão',
+    description: 'Uso geral no transporte coletivo com tarifa padrão (R$ 4,40).',
+    fare: STANDARD_FARE,
     icon: 'directions-bus',
-    colors: ['#003ec8', '#0d53fc', '#002b8f'],
+    colors: ['#003ec8', '#0d53fc'],
   },
   estudante: {
+    type: 'estudante',
     label: 'Escolar',
     title: 'Passe Escolar',
-    tag: 'Benefício Escolar',
-    description: 'Passe estudantil escolar, sujeito à validação de comprovante.',
+    tag: 'Meia Tarifa 50%',
+    description: 'Estudantes de ensino fundamental, médio ou técnico (meia-tarifa R$ 2,20).',
+    fare: STUDENT_FARE,
     icon: 'school',
-    colors: ['#24124d', '#43238a', '#2563eb'],
+    colors: ['#004e92', '#006c4a'],
   },
   universitario: {
+    type: 'universitario',
     label: 'Universitário',
     title: 'Passe Universitário',
-    tag: 'Benefício Universitário',
-    description: 'Passe estudantil universitário, sujeito à validação de comprovante.',
-    icon: 'school',
-    colors: ['#43238a', '#6d4bb3', '#2563eb'],
+    tag: 'Meia Tarifa 50%',
+    description: 'Estudantes de graduação e pós-graduação com comprovante (R$ 2,20).',
+    fare: STUDENT_FARE,
+    icon: 'workspace-premium',
+    colors: ['#312e81', '#2563eb'],
   },
   vt: {
-    label: 'Vale-transporte',
+    type: 'vt',
+    label: 'Vale-Transporte',
     title: 'Vale-Transporte',
-    tag: 'Convênio Corporativo',
-    description: 'Benefício de transporte vinculado ao empregador.',
-    icon: 'domain',
-    colors: ['#1e293b', '#334155', '#0f172a'],
+    tag: 'Benefício Corporativo',
+    description: 'Créditos de transporte vinculados ao benefício corporativo (R$ 4,40).',
+    fare: STANDARD_FARE,
+    icon: 'business-center',
+    colors: ['#0f766e', '#0369a1'],
   },
   pcd: {
-    label: 'PCD gratuito',
+    type: 'pcd',
+    label: 'PCD',
     title: 'Passe PCD Gratuito',
-    tag: 'Gratuidade PCD',
-    description: 'Passe gratuito destinado a pessoas com deficiência.',
+    tag: 'Isenção Tarifária',
+    description: 'Gratuidade garantida para pessoas com deficiência.',
+    fare: 0,
+    isFree: true,
     icon: 'accessible',
-    colors: ['#075e54', '#14806f', '#064e3b'],
+    colors: ['#006c4a', '#16a34a'],
   },
   idoso: {
-    label: 'Idoso gratuito',
+    type: 'idoso',
+    label: 'Idoso',
     title: 'Passe Idoso Gratuito',
-    tag: 'Gratuidade Idoso',
-    description: 'Passe gratuito destinado a pessoas idosas.',
+    tag: 'Isenção 60+',
+    description: 'Gratuidade no transporte urbano para passageiros com 60 anos ou mais.',
+    fare: 0,
+    isFree: true,
     icon: 'elderly',
-    colors: ['#365c7d', '#527b9f', '#25445f'],
+    colors: ['#7c2d12', '#b45309'],
   },
   especial: {
+    type: 'especial',
     label: 'Especial',
     title: 'Passe Especial',
-    tag: 'Entidades beneficentes',
-    description: 'Destinado a entidades beneficentes.',
+    tag: 'Entidade Beneficente',
+    description: 'Destinado a representantes e atendidos por entidades beneficentes.',
+    fare: STANDARD_FARE,
     icon: 'volunteer-activism',
-    colors: ['#7c3f00', '#a65b12', '#613000'],
+    colors: ['#6b21a8', '#9333ea'],
   },
 };
 
-export const PASS_TYPES = Object.keys(PASS_TYPE_OPTIONS) as CardType[];
+export const PASS_TYPES: CardType[] = Object.keys(PASS_TYPE_OPTIONS) as CardType[];
+export const PASS_TYPE_LIST: PassTypeOption[] = Object.values(PASS_TYPE_OPTIONS);
 
-export const isStudentPass = (type: CardType): boolean =>
-  type === 'estudante' || type === 'universitario';
+export function isStudentPass(type: CardType): boolean {
+  return type === 'estudante' || type === 'universitario';
+}
+
+export function isFreePass(type: CardType): boolean {
+  return Boolean(PASS_TYPE_OPTIONS[type]?.isFree);
+}
+
+export function getFareForPassType(type: CardType): number {
+  return PASS_TYPE_OPTIONS[type]?.fare ?? STANDARD_FARE;
+}
+
+export function calculateRidesCount(balance: number, type: CardType): number {
+  if (isFreePass(type)) return 999;
+  const fare = getFareForPassType(type);
+  if (!Number.isFinite(balance) || balance <= 0 || fare <= 0) return 0;
+  return Math.floor(balance / fare);
+}

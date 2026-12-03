@@ -3,7 +3,6 @@ export type ScreenType =
   | 'login'
   | 'register'
   | 'forgotPassword'
-  | 'smsVerification'
   | 'biometricsEnroll'
   | 'profile'
   | 'settings'

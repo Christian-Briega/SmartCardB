@@ -63,7 +63,12 @@ export const ConfirmDialogModal: React.FC = () => {
               onPress={handleConfirm}
               activeOpacity={0.8}
             >
-              <Text style={styles.confirmBtnText}>
+              <Text
+                style={[
+                  styles.confirmBtnText,
+                  confirmDialog.isDestructive && styles.confirmBtnTextDestructive,
+                ]}
+              >
                 {confirmDialog.confirmText || 'Confirmar'}
               </Text>
             </TouchableOpacity>
@@ -157,5 +162,8 @@ const createStyles = (themeColors: typeof Colors) => StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: '#ffffff',
+  },
+  confirmBtnTextDestructive: {
+    color: themeColors.onError,
   },
 });

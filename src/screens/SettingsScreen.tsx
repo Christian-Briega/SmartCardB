@@ -84,10 +84,10 @@ export const SettingsScreen: React.FC = () => {
   const handleToggleWhatsapp = (val: boolean) => {
     updateUser({ whatsappAlerts: val });
     showNotification(
-      'Alertas via WhatsApp',
+      'Alertas de Saldo e Recarga',
       val
-        ? 'Você receberá avisos de saldo baixo e confirmações de recarga no WhatsApp.'
-        : 'Alertas via WhatsApp desativados.',
+        ? 'Notificações no app sobre saldo baixo e confirmações de recarga ativadas.'
+        : 'Alertas de saldo e recarga desativados.',
       'info'
     );
   };
@@ -99,19 +99,7 @@ export const SettingsScreen: React.FC = () => {
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.contentFrame}>
-        {/* Top Bar */}
-        <View style={styles.topBar}>
-          <TouchableOpacity
-            style={styles.backBtn}
-            onPress={() => goBackScreen('profile')}
-          >
-            <MaterialIcons name="arrow-back" size={22} color={themeColors.onSurface} />
-          </TouchableOpacity>
-          <Text style={styles.topBarTitle}>Configurações</Text>
-          <View style={{ width: 36 }} />
-        </View>
-
-        {/* Aparência (Modo Escuro oculto em Configurações) */}
+        {/* Aparência (Modo Escuro) */}
         <Text style={styles.sectionHeader}>APARÊNCIA & TEMA</Text>
         <View style={styles.card}>
           <View style={styles.settingRow}>
@@ -133,7 +121,7 @@ export const SettingsScreen: React.FC = () => {
             <Switch
               value={isDarkMode}
               onValueChange={toggleTheme}
-              trackColor={{ false: '#cbd5e1', true: themeColors.primaryContainer }}
+              trackColor={{ false: themeColors.outlineVariant, true: themeColors.primaryContainer }}
               thumbColor="#ffffff"
             />
           </View>
@@ -144,8 +132,8 @@ export const SettingsScreen: React.FC = () => {
         <View style={styles.card}>
           {/* Google Account */}
           <View style={styles.settingRow}>
-            <View style={[styles.iconBox, { backgroundColor: '#eff6ff' }]}>
-              <Text style={styles.googleLetter}>G</Text>
+            <View style={[styles.iconBox, { backgroundColor: themeColors.primaryFixed }]}>
+              <Text style={[styles.googleLetter, { color: themeColors.onPrimaryFixed }]}>G</Text>
             </View>
             <View style={styles.settingTextBox}>
               <Text style={styles.settingTitle}>Conta Google</Text>
@@ -176,7 +164,16 @@ export const SettingsScreen: React.FC = () => {
 
           {/* Apple Account */}
           <View style={styles.settingRow}>
-            <View style={[styles.iconBox, { backgroundColor: '#111827' }]}>
+            <View
+              style={[
+                styles.iconBox,
+                {
+                  backgroundColor: isDarkMode ? themeColors.surfaceContainerHighest : '#111827',
+                  borderWidth: 1,
+                  borderColor: themeColors.outlineVariant,
+                },
+              ]}
+            >
               <MaterialIcons name="apple" size={22} color="#ffffff" />
             </View>
             <View style={styles.settingTextBox}>
@@ -217,15 +214,15 @@ export const SettingsScreen: React.FC = () => {
               />
             </View>
             <View style={styles.settingTextBox}>
-              <Text style={styles.settingTitle}>Alertas via WhatsApp</Text>
+              <Text style={styles.settingTitle}>Alertas de Saldo e Recarga</Text>
               <Text style={styles.settingSub}>
-                Avisos de saldo baixo e comprovantes de recarga
+                Avisos no app sobre saldo baixo e comprovantes de recarga
               </Text>
             </View>
             <Switch
               value={user.whatsappAlerts}
               onValueChange={handleToggleWhatsapp}
-              trackColor={{ false: '#cbd5e1', true: themeColors.secondaryContainer }}
+              trackColor={{ false: themeColors.outlineVariant, true: themeColors.secondaryContainer }}
               thumbColor={user.whatsappAlerts ? themeColors.secondary : '#ffffff'}
             />
           </View>
@@ -299,6 +296,8 @@ export const SettingsScreen: React.FC = () => {
                 {
                   backgroundColor: themeColors.surfaceContainerLow,
                   borderRadius: 10,
+                  borderWidth: 1,
+                  borderColor: themeColors.outlineVariant,
                   paddingHorizontal: 12,
                   height: 42,
                   fontSize: 12,
@@ -308,8 +307,9 @@ export const SettingsScreen: React.FC = () => {
               ]}
               value={mpTokenInput}
               onChangeText={setMpTokenInput}
-              placeholder="Access Token Mercado Pago (Opcional: APP_USR-...)"
+              placeholder="Access Token Sandbox/Produção (Opcional: APP_USR-...)"
               placeholderTextColor={themeColors.outline}
+              secureTextEntry
               autoCapitalize="none"
               autoCorrect={false}
             />
